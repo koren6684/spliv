@@ -149,8 +149,8 @@ test_that("spliv_pattern accepts formula, function, numeric vector, logical vect
     normalize = "none"
   )
 
-  expect_equal(as.numeric(spliv_eval_pattern(pattern_formula, d)), numeric_target / max(abs(numeric_target)))
-  expect_equal(as.numeric(spliv_eval_pattern(pattern_function, d)), numeric_target / max(abs(numeric_target)))
+  expect_equal(as.numeric(spliv_eval_pattern(pattern_formula, d)), numeric_target / mean(abs(numeric_target)))
+  expect_equal(as.numeric(spliv_eval_pattern(pattern_function, d)), numeric_target / mean(abs(numeric_target)))
   expect_equal(as.numeric(spliv_eval_pattern(pattern_numeric, d)), numeric_target)
   expect_equal(as.numeric(spliv_eval_pattern(pattern_logical, d)), logical_target)
   expect_equal(as.numeric(spliv_eval_pattern(pattern_column, d)), logical_target)

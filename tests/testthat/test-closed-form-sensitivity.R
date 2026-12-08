@@ -128,7 +128,7 @@ test_that("effective weight is the instrument-variation-weighted mean of the pat
   fit <- spliv(y ~ x + w | z + w, d, method = "ltz", delta = 0.1, vcov = "hc1",
     violation_pattern = p)
   z_tilde <- stats::resid(stats::lm(z ~ w, data = d))
-  dvec <- d$treatment_channel_exposure / max(abs(d$treatment_channel_exposure))
+  dvec <- d$treatment_channel_exposure / mean(abs(d$treatment_channel_exposure))
   expect_equal(fit$violation_pattern$effective_weight,
     sum(z_tilde^2 * dvec) / sum(z_tilde^2), tolerance = 1e-10)
 
@@ -150,6 +150,10 @@ test_that("effective scaling matches the uniform analysis for the treatment", {
   expect_equal(fit_eff$estimates$conf.low[2], fit_uni$estimates$conf.low[2], tolerance = 1e-10)
   expect_equal(fit_eff$estimates$conf.high[2], fit_uni$estimates$conf.high[2], tolerance = 1e-10)
   expect_error(spliv_eval_pattern(p_eff, d), "depends on the model's instrument")
+})
+
+test_that("mean_abs is the default scaling", {
+  expect_identical(spliv_pattern("E", ~ e, rationale = "Illustration.")$normalize, "mean_abs")
 })
 
 test_that("mean_abs scaling divides by the mean absolute pattern value", {
@@ -176,7 +180,8 @@ test_that("a low effective weight under max_abs scaling is noted on the fit", {
   d$x <- d$z + rnorm(2000)
   d$y <- 0.5 * d$x + rnorm(2000)
   d$skewed <- c(rep(0.01, 1990), rep(1, 10))
-  p <- spliv_pattern("Skewed", ~ skewed, rationale = "Concentrated direct effect.")
+  p <- spliv_pattern("Skewed", ~ skewed, rationale = "Concentrated direct effect.",
+    normalize = "max_abs")
   fit <- spliv(y ~ x + w | z + w, d, method = "uci", delta = 0.1, vcov = "hc1", violation_pattern = p)
   expect_lt(fit$violation_pattern$effective_weight, 0.2)
   expect_true(any(grepl("effective weight", fit$warnings)))

@@ -229,10 +229,11 @@
 #'   `"design_based"`.
 #' @param normalize How the pattern is scaled before it multiplies the
 #'   direct-effect coefficient. One of:
-#'   * `"max_abs"` (default): divide by the largest absolute value, so `delta`
-#'     is the direct effect where the pattern peaks.
-#'   * `"mean_abs"`: divide by the mean absolute value, so `delta` is the
-#'     average direct effect across the estimation sample.
+#'   * `"mean_abs"` (default): divide by the mean absolute value, so `delta`
+#'     is the average direct effect across the estimation sample.
+#'   * `"max_abs"`: divide by the largest absolute value, so `delta` is the
+#'     direct effect where the pattern peaks. This was the default before
+#'     spliv 0.3.0.
 #'   * `"sd"`: divide by the sample standard deviation.
 #'   * `"effective"`: rescale so the pattern's effective weight is 1, so `delta`
 #'     moves the estimate as much as a uniform direct effect of `delta` would.
@@ -267,7 +268,7 @@ spliv_pattern <- function(name,
                           rationale,
                           variables_used = NULL,
                           pattern_type = NULL,
-                          normalize = c("max_abs", "mean_abs", "sd", "effective", "none"),
+                          normalize = c("mean_abs", "max_abs", "sd", "effective", "none"),
                           center = FALSE,
                           pre_specified = TRUE,
                           notes = NULL) {

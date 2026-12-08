@@ -51,7 +51,7 @@ pattern <- spliv_pattern(
   name = "Exposure pattern", pattern = ~ exposure,
   rationale = "The alternative channel is stronger at higher exposure.",
   variables_used = "exposure", pattern_type = "theory_defined",
-  normalize = "max_abs"
+  normalize = "mean_abs"
 )
 spliv_eval_pattern(pattern, d)[1:5]
 patterned_uci <- spliv(f, d, method = "uci", delta = 0.20, vcov = "hc1",
@@ -66,10 +66,10 @@ patterned_uci$violation_pattern$effective_weight
 The effective weight says how much the pattern moves the estimate relative to a
 uniform direct effect of the same `delta`. With one instrument, a pattern with
 effective weight `w` is equivalent to a uniform direct effect of `w * delta`.
-Under `normalize = "max_abs"`, `delta` is the direct effect where the pattern
-peaks; `normalize = "mean_abs"` makes `delta` the average direct effect, and
-`normalize = "effective"` sets `w = 1`, so patterns can be compared at the same
-effective violation.
+Under the default `normalize = "mean_abs"`, `delta` is the average direct
+effect; under `normalize = "max_abs"`, it is the direct effect where the pattern
+peaks; `normalize = "effective"` sets `w = 1`, so patterns can be compared at
+the same effective violation.
 
 ## Sensitivity paths and tipping points
 

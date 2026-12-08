@@ -10,7 +10,7 @@ spliv_pattern(
   rationale,
   variables_used = NULL,
   pattern_type = NULL,
-  normalize = c("max_abs", "mean_abs", "sd", "effective", "none"),
+  normalize = c("mean_abs", "max_abs", "sd", "effective", "none"),
   center = FALSE,
   pre_specified = TRUE,
   notes = NULL
@@ -35,10 +35,11 @@ to define the pattern.}
 \item{normalize}{How the pattern is scaled before it multiplies the
 direct-effect coefficient. One of:
 \itemize{
-\item \code{"max_abs"} (default): divide by the largest absolute value, so \code{delta}
-is the direct effect where the pattern peaks.
-\item \code{"mean_abs"}: divide by the mean absolute value, so \code{delta} is the
-average direct effect across the estimation sample.
+\item \code{"mean_abs"} (default): divide by the mean absolute value, so \code{delta}
+is the average direct effect across the estimation sample.
+\item \code{"max_abs"}: divide by the largest absolute value, so \code{delta} is the
+direct effect where the pattern peaks. This was the default before
+spliv 0.3.0.
 \item \code{"sd"}: divide by the sample standard deviation.
 \item \code{"effective"}: rescale so the pattern's effective weight is 1, so \code{delta}
 moves the estimate as much as a uniform direct effect of \code{delta} would.

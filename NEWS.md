@@ -2,6 +2,11 @@
 
 ## Changes in results
 
+- `spliv_pattern()` now defaults to `normalize = "mean_abs"`, so `delta` is the
+  average direct effect across the estimation sample. The previous default,
+  `"max_abs"`, made `delta` the direct effect where the pattern peaks, which
+  understates how small the average violation is for skewed patterns. Set
+  `normalize = "max_abs"` to reproduce results from earlier versions.
 - Patterned direct effects now multiply the instrument residualized on fixed
   effects and controls, the same residualization behind
   `scale_instrument = "residual_sd"`. Results no longer depend on the
