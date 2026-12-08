@@ -2,6 +2,7 @@
 
 S3method(plot,spliv_fit)
 S3method(plot,spliv_sensitivity_path)
+S3method(print,spliv_bpe_validation)
 S3method(print,spliv_fit)
 export(bpe_design)
 export(bpe_eval_subset)

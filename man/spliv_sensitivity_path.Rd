@@ -19,8 +19,10 @@ spliv_sensitivity_path(
 
 \item{data}{Data frame.}
 
-\item{method}{One of \code{"uci"} or \code{"ltz"}. \code{spliv_sensitivity_path()}
-intentionally excludes confirmatory BPE.}
+\item{method}{One of \code{"uci"} or \code{"ltz"}. To trace the BPE transport
+assumption, pass \code{bpe_design} (and optionally \code{violation_pattern}) through
+\code{...}; \code{delta} then bounds how much larger the direct effect may be outside
+the BPE subset than inside it.}
 
 \item{delta_grid}{Non-negative sensitivity grid. For UCI, each value \code{d}
 implies theta bounds \verb{[-d, +d]}.}

@@ -661,7 +661,12 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
 # Residual SD of the outcome after fixed effects and exogenous controls --------
 # The scale for reporting delta as a share of the outcome's residual variation.
 .residual_outcome_sd <- function(prepared, fe_present) {
-  y_resid <- .bpe_residualize_vector(prepared$y, W_sub = prepared$W, fe_present = fe_present)
+  W <- prepared$W
+  if (!is.null(prepared$bpe_joint)) {
+    # The joint BPE model carries the instrument as a control; leave it out.
+    W <- W[, setdiff(colnames(W), prepared$bpe_joint$z_name), drop = FALSE]
+  }
+  y_resid <- .bpe_residualize_vector(prepared$y, W_sub = W, fe_present = fe_present)
   stats::sd(as.numeric(y_resid))
 }
 
@@ -675,8 +680,10 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
 #'
 #' @param formula IV formula `y ~ X | Z`.
 #' @param data Data frame.
-#' @param method One of `"uci"` or `"ltz"`. `spliv_sensitivity_path()`
-#'   intentionally excludes confirmatory BPE.
+#' @param method One of `"uci"` or `"ltz"`. To trace the BPE transport
+#'   assumption, pass `bpe_design` (and optionally `violation_pattern`) through
+#'   `...`; `delta` then bounds how much larger the direct effect may be outside
+#'   the BPE subset than inside it.
 #' @param delta_grid Non-negative sensitivity grid. For UCI, each value `d`
 #'   implies theta bounds `[-d, +d]`.
 #' @param violation_pattern Optional `spliv_pattern()` object. If omitted, the
@@ -713,7 +720,10 @@ spliv_sensitivity_path <- function(formula,
                                    ...) {
   method <- match.arg(tolower(method), c("uci", "ltz", "bpe"))
   if (identical(method, "bpe")) {
-    stop("`spliv_sensitivity_path()` currently supports LTZ and UCI only; BPE is intentionally excluded from sensitivity paths.")
+    stop(
+      "`spliv_sensitivity_path()` supports LTZ and UCI only. To trace the BPE transport assumption, ",
+      "use `method = \"uci\"` or `\"ltz\"` and pass `bpe_design`."
+    )
   }
   if (!is.logical(stop_on_error) || length(stop_on_error) != 1 || is.na(stop_on_error)) {
     stop("`stop_on_error` must be TRUE or FALSE.")

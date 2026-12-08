@@ -18,6 +18,45 @@
   solved from the baseline fit, rather than the first grid value whose interval
   includes zero. Use `type = "grid"` for the previous behavior.
 
+## Confirmatory BPE rebuilt
+
+- `method = "bpe"` now fits a joint model. The instrument enters the outcome
+  equation as a control, its interaction with membership outside the subset is
+  the excluded instrument, and the treatment effect is identified by the
+  difference between the subset's first stage and the rest of the sample's.
+  The previous estimator subtracted the subset's reduced form from the
+  full-sample reduced form. The subset's reduced form estimates the direct
+  effect plus the treatment effect times the subset's first stage, so any
+  first stage in the subset was counted as a direct effect, and the
+  equivalence check allowed a subset first stage large enough to absorb much
+  of the treatment effect. The joint model does not need a zero first stage in
+  the subset; when the subset's first stage is zero, both estimators target
+  the same parameter.
+- The identifying assumption is transport: the instrument's direct effect is
+  the same inside and outside the subset. `spliv(method = "uci")` and
+  `spliv(method = "ltz")` with a `bpe_design` bound violations of it: `delta`
+  bounds how much larger the direct effect may be outside the subset than
+  inside it, per residual SD of the instrument. A `violation_pattern` shapes
+  that difference and is normalized among units outside the subset.
+  `spliv_sensitivity_path()` and `spliv_tipping_point()` accept `bpe_design`
+  in the same way.
+- New `bpe_nuisance` argument. The default, `"by_subset"`, estimates fixed
+  effects, controls, and the intercept separately inside and outside the
+  subset; `"shared"` uses one set for the whole sample.
+- Diagnostics report the first stage inside and outside the subset, the F
+  statistic for their difference, and an Anderson-Rubin interval for the
+  treatment effect that stays valid when the difference is weak and can be
+  unbounded. Eligibility does not depend on the F statistic. The subset's
+  first stage as a share of the full-sample first stage is reported against
+  `bpe_equiv_ratio` but does not determine eligibility.
+- `bpe_validate_design()` returns these diagnostics (class
+  `spliv_bpe_validation`, with a `print()` method), and `print()` on a BPE fit
+  shows them.
+- The default `bpe_min_n_S` is now 200 observations in the subset and outside
+  it (was 2000), a floor for estimating the subset-specific terms.
+- Removed arguments: `bpe_kappa`, `bpe_equiv_margin`, `bpe_equiv_level`,
+  `bpe_transport`, and `bpe_transport_kappa`.
+
 ## New features
 
 - Every patterned fit and sensitivity path reports the pattern's effective

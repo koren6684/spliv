@@ -88,13 +88,16 @@ spliv_tipping_point(path)
 spliv_tipping_point(path, type = "grid")
 ```
 
-## Confirmatory BPE design and validation
+## Confirmatory BPE design and transport sensitivity
 
-BPE uses an outcome-independent subset specified before examining the outcome
-analysis and requires a non-empty transportability rationale. Validation
-reports eligibility diagnostics; it does not search across candidate
-subgroups. The default `sampling` transport uses the estimated reduced-form
-sampling covariance; `conservative` adds a pre-specified covariance inflation.
+BPE uses an outcome-independent subset, specified before examining the
+outcome analysis, where the instrument should not move the treatment.
+`spliv()` estimates the treatment effect from the difference between the
+subset's first stage and the rest of the sample's, with the instrument's
+direct effect estimated as a control. The subset's first stage does not have
+to be zero. The identifying assumption is transport: the direct effect is the
+same inside and outside the subset. The design record requires a non-empty
+transportability rationale.
 
 ```{r bpe}
 design <- bpe_design(
@@ -102,23 +105,28 @@ design <- bpe_design(
   rationale = "The treatment channel is absent in the inactive subset.",
   variables_used = "inactive", subset_type = "theory_defined",
   pre_specified = TRUE,
-  transportability_rationale = "The subset direct effect is informative for the target sample."
+  transportability_rationale = "The instrument's direct effect is the same in both subsets."
 )
-# Illustrative synthetic margin: 0.25 residual treatment SD per
-# one-residual-SD instrument shift. In substantive work, pre-specify the
-# margin rather than tuning it to obtain BPE eligibility.
-bpe_margin <- 0.25
-validation <- bpe_validate_design(
-  f, d, design = design, vcov = "hc1",
-  bpe_min_n_S = 40,
-  bpe_equiv_margin = bpe_margin
-)
-validation[c("n_S", "equivalence_passed", "eligibility_passed")]
+# 120 observations per subset; the default floor is 200.
+validation <- bpe_validate_design(f, d, design = design, vcov = "hc1",
+                                  bpe_min_n_S = 100)
+validation
 
-bpe_fit <- spliv(f, d, method = "bpe", bpe_design = design,
-                 vcov = "hc1", bpe_min_n_S = 40,
-                 bpe_equiv_margin = bpe_margin)
-bpe_fit$estimates
+bpe_fit <- spliv(f, d, method = "bpe", bpe_design = design, vcov = "hc1",
+                 bpe_min_n_S = 100)
+bpe_fit$estimates[bpe_fit$estimates$term == "x", ]
+```
+
+The Anderson-Rubin interval in the validation record stays valid when the
+first-stage difference is weak and can be unbounded; eligibility does not
+depend on the F statistic. With `method = "uci"` or `"ltz"`, `delta` bounds
+how much larger the direct effect may be outside the subset than inside it:
+
+```{r bpe-transport}
+transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
+                                    delta = seq(0, 0.5, by = 0.05),
+                                    vcov = "hc1", bpe_min_n_S = 100)
+spliv_tipping_point(transport)["x"]
 ```
 
 `bpe_explore_subsets()` is available for transparent exploratory diagnostics,

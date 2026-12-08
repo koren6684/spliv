@@ -107,56 +107,11 @@
     scale_instrument = scale_instrument,
     residualized_instrument_sd = residualized_instrument_sd,
     errors = msg,
-    warnings = msg,
+    warnings = character(0),
     internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id)
   )
   class(fit) <- "spliv_fit"
   fit
-}
-
-.align_bpe_prior_to_Z <- function(validation, Z) {
-  z_current <- colnames(Z)
-  if (is.null(z_current)) {
-    z_current <- paste0("z", seq_len(ncol(Z)))
-    colnames(Z) <- z_current
-  }
-
-  mu_full <- validation$prior_mu_full
-  Omega_full <- validation$prior_Omega_full
-  if (!is.null(mu_full) &&
-      !is.null(names(mu_full)) &&
-      is.matrix(Omega_full) &&
-      !is.null(rownames(Omega_full)) &&
-      !is.null(colnames(Omega_full)) &&
-      all(z_current %in% names(mu_full)) &&
-      all(z_current %in% rownames(Omega_full)) &&
-      all(z_current %in% colnames(Omega_full))) {
-    mu <- as.numeric(mu_full[z_current])
-    names(mu) <- z_current
-    Omega <- as.matrix(Omega_full[z_current, z_current, drop = FALSE])
-    return(list(mu = mu, Omega = Omega))
-  }
-
-  mu_sub <- validation$prior_mu_sub
-  Omega_sub <- validation$prior_Omega_sub
-  if (length(z_current) == 1L &&
-      length(mu_sub) == 1L &&
-      is.matrix(Omega_sub) &&
-      all(dim(Omega_sub) == c(1L, 1L))) {
-    mu <- stats::setNames(as.numeric(mu_sub), z_current)
-    Omega <- matrix(
-      as.numeric(Omega_sub[1, 1]),
-      nrow = 1L,
-      ncol = 1L,
-      dimnames = list(z_current, z_current)
-    )
-    return(list(mu = mu, Omega = Omega))
-  }
-
-  stop(
-    "Internal BPE prior alignment failed: the validated BPE direct-effect prior ",
-    "could not be matched to the residualized instrument columns used for estimation."
-  )
 }
 
 .instrument_residual_sds <- function(X, Z, W, fe_present) {
@@ -789,19 +744,19 @@ spliv_eval_pattern <- function(pattern, data) {
                                   cluster = NULL,
                                   violation_pattern = NULL,
                                   scale_instrument = c("residual_sd", "none"),
-                                  bpe_requested = FALSE,
+                                  bpe_design = NULL,
+                                  bpe_nuisance = c("by_subset", "shared"),
+                                  bpe_level = 0.95,
+                                  bpe_equiv_ratio = 0.2,
+                                  bpe_min_n_S = 200,
+                                  bpe_min_clusters_S = 30,
+                                  bpe_min_varZ_S = 1e-6,
                                   path_method = NULL,
                                   prepare_path_cache = FALSE) {
   fe_engine <- match.arg(fe_engine)
   vcov <- match.arg(tolower(vcov), c("iid", "hc1", "cluster"))
   scale_instrument <- match.arg(scale_instrument)
-
-  if (!is.null(violation_pattern) && isTRUE(bpe_requested)) {
-    stop(
-      "`violation_pattern` is not currently supported with confirmatory BPE. ",
-      "Use patterned sensitivity with LTZ or UCI, or omit `violation_pattern` when `method = 'bpe'`."
-    )
-  }
+  bpe_nuisance <- match.arg(bpe_nuisance)
 
   extra_vars <- unique(c(all.vars(fe), all.vars(cluster)))
   .sensitivity_path_preparation_event("formula_preparation", prepare_path_cache)
@@ -811,33 +766,26 @@ spliv_eval_pattern <- function(pattern, data) {
   y <- parsed$y
   X <- parsed$X
   Z <- parsed$Z
-  W <- .build_W_from_XZ(X, Z)
   data_cc <- data[parsed$keep, , drop = FALSE]
+  fe_used <- fe
 
-  if (!is.null(fe)) {
-    X <- .drop_intercept_and_constants(X)
-    Z <- .drop_intercept_and_constants(Z)
-    W <- .drop_intercept_and_constants(W)
-    if (ncol(X) == 0 || ncol(Z) == 0) {
-      stop("After FE intercept/constant removal, X and Z must each have at least one column.")
-    }
-
-    .sensitivity_path_preparation_event("fixed_effect_residualization", prepare_path_cache)
-    if (identical(fe_engine, "fixest")) {
-      dm <- .demean_fixest(y = y, X = X, Z = Z, W = W, fe_fml = fe, data = data_cc)
-    } else {
-      fe_df <- .build_fe_frame(fe, data_cc)
-      dm <- .demean_lfe(y = y, X = X, Z = Z, W = W, fe_list = fe_df)
-    }
-
-    y <- dm$y
-    X <- .drop_intercept_and_constants(dm$X)
-    Z <- .drop_intercept_and_constants(dm$Z)
-    W <- .drop_intercept_and_constants(dm$W)
-    if (ncol(X) == 0 || ncol(Z) == 0) {
-      stop("Demeaning removed all variation from X or Z.")
-    }
+  # Joint BPE: rebuild the design with the subset interaction as the excluded
+  # instrument and the instrument itself as a control (see R/bpe_joint.R).
+  bpe_joint <- NULL
+  if (!is.null(bpe_design)) {
+    bpe_joint <- .bpe_joint_problem(parsed, data, fe, bpe_design, bpe_nuisance)
+    X <- bpe_joint$X
+    Z <- bpe_joint$Z
+    data_cc <- bpe_joint$data_cc
+    fe_used <- bpe_joint$fe
   }
+
+  .sensitivity_path_preparation_event("fixed_effect_residualization", prepare_path_cache && !is.null(fe))
+  res <- .residualize_iv_design(y, X, Z, fe = fe_used, fe_engine = fe_engine, data_cc = data_cc)
+  y <- res$y
+  X <- res$X
+  Z <- res$Z
+  W <- res$W
 
   cluster_id <- NULL
   if (identical(vcov, "cluster")) {
@@ -859,7 +807,44 @@ spliv_eval_pattern <- function(pattern, data) {
   violation_pattern_state <- NULL
   violation_pattern_info <- NULL
   warn_msgs <- character(0)
-  if (!is.null(violation_pattern)) {
+  bpe_diagnostics <- NULL
+  if (!is.null(bpe_joint)) {
+    # BPE: the direct-effect regressor bounds the transport violation, with or
+    # without a pattern, and the diagnostics compare the subsets.
+    .sensitivity_path_preparation_event("pattern_preparation", prepare_path_cache)
+    violation_pattern_state <- .bpe_transport_state(
+      violation_pattern = violation_pattern,
+      data = data,
+      sample_idx = parsed$keep,
+      Z = Z,
+      W = W,
+      fe_present = !is.null(fe),
+      joint = bpe_joint,
+      scale_instrument = scale_instrument
+    )
+    violation_pattern_info <- violation_pattern_state$info
+    warn_msgs <- c(warn_msgs, violation_pattern_state$warnings %||% character(0))
+
+    original <- .residualize_iv_design(
+      bpe_joint$original$y, bpe_joint$original$X, bpe_joint$original$Z,
+      fe = fe, fe_engine = fe_engine, data_cc = bpe_joint$original$data_cc
+    )
+    bpe_diagnostics <- .bpe_joint_diagnostics(
+      y = y, X = X, Z = Z, W = W,
+      cluster_id = cluster_id,
+      vcov = vcov,
+      fe_present = !is.null(fe),
+      joint = bpe_joint,
+      original_demeaned = original,
+      level = bpe_level,
+      equiv_ratio = bpe_equiv_ratio,
+      min_n_S = bpe_min_n_S,
+      min_clusters_S = bpe_min_clusters_S,
+      min_varZ_S = bpe_min_varZ_S
+    )
+    warn_msgs <- c(warn_msgs, bpe_diagnostics$warnings %||% character(0))
+    bpe_joint$original <- NULL
+  } else if (!is.null(violation_pattern)) {
     .sensitivity_path_preparation_event("pattern_preparation", prepare_path_cache)
     violation_pattern_state <- .prepare_violation_pattern(
       violation_pattern = violation_pattern,
@@ -926,10 +911,38 @@ spliv_eval_pattern <- function(pattern, data) {
       scale_instrument = scale_instrument,
       iv_design = iv_design,
       ltz_fit = ltz_fit,
-      ltz_A = ltz_A
+      ltz_A = ltz_A,
+      bpe_joint = bpe_joint,
+      bpe_diagnostics = bpe_diagnostics
     ),
     class = "spliv_prepared_design"
   )
+}
+
+# Fixed-effect residualization of an IV design ---------------------------------
+.residualize_iv_design <- function(y, X, Z, fe = NULL, fe_engine = "fixest", data_cc = NULL) {
+  W <- .build_W_from_XZ(X, Z)
+  if (is.null(fe)) {
+    return(list(y = y, X = X, Z = Z, W = W))
+  }
+  X <- .drop_intercept_and_constants(X)
+  Z <- .drop_intercept_and_constants(Z)
+  W <- .drop_intercept_and_constants(W)
+  if (ncol(X) == 0 || ncol(Z) == 0) {
+    stop("After FE intercept/constant removal, X and Z must each have at least one column.")
+  }
+  if (identical(fe_engine, "fixest")) {
+    dm <- .demean_fixest(y = y, X = X, Z = Z, W = W, fe_fml = fe, data = data_cc)
+  } else {
+    fe_df <- .build_fe_frame(fe, data_cc)
+    dm <- .demean_lfe(y = y, X = X, Z = Z, W = W, fe_list = fe_df)
+  }
+  X <- .drop_intercept_and_constants(dm$X)
+  Z <- .drop_intercept_and_constants(dm$Z)
+  if (ncol(X) == 0 || ncol(Z) == 0) {
+    stop("Demeaning removed all variation from X or Z.")
+  }
+  list(y = dm$y, X = X, Z = Z, W = .drop_intercept_and_constants(dm$W))
 }
 
 #' Patterned Sensitivity Analysis for Plausibly Exogenous IV
@@ -957,34 +970,33 @@ spliv_eval_pattern <- function(pattern, data) {
 #'   standard deviation of a zero-mean normal direct-effect prior.
 #' @param violation_pattern Optional `spliv_pattern()` object describing how the
 #'   direct effect of the instrument may vary across observations. If omitted,
-#'   LTZ/UCI use the uniform direct-effect behavior. This argument is currently
-#'   supported for LTZ and UCI, but not for
-#'   confirmatory BPE.
-#' @param bpe_design A pre-specified `bpe_design()` object for confirmatory BPE.
-#'   A non-empty subset rationale and transportability rationale are required
-#'   when `method = "bpe"`.
-#' @param bpe_kappa Positive scalar multiplier applied to the confirmatory BPE
-#'   covariance after transport adjustment.
-#' @param bpe_min_n_S Minimum subset size required for BPE eligibility. Default
-#'   `2000`.
-#' @param bpe_min_clusters_S Minimum number of clusters required in subset `S`
-#'   when `vcov = "cluster"`. Default `30`.
-#' @param bpe_min_varZ_S Minimum residualized instrument variance required in
-#'   subset `S`. Default `1e-6`.
-#' @param bpe_equiv_margin Researcher-specified first-stage equivalence margin.
-#'   With `scale_instrument = "residual_sd"`, the margin is measured in
-#'   residual treatment standard deviations per one-residual-SD instrument
-#'   shift. With `scale_instrument = "none"`, it is on the raw first-stage
-#'   coefficient scale. Confirmatory BPE currently supports one treatment and
-#'   one instrument.
-#' @param bpe_equiv_level Confidence level for the first-stage equivalence check.
-#' @param bpe_transport One of `"sampling"` or `"conservative"`. Sampling uses
-#'   the estimated reduced-form sampling covariance; conservative adds the
-#'   inflation controlled by `bpe_transport_kappa`.
-#' @param bpe_transport_kappa Non-negative scalar controlling the conservative
-#'   transport covariance inflation.
-#' @param bpe_not_applicable Behavior when subset diagnostics fail. One of `"na"`
-#'   (default) to return NA estimates, or `"error"` to stop.
+#'   LTZ/UCI use the uniform direct-effect behavior. With `bpe_design`, the
+#'   pattern shapes the transport violation outside the subset.
+#' @param bpe_design A pre-specified `bpe_design()` object. Supplying it turns
+#'   the model into the joint BPE model: the subset interaction
+#'   `instrument x 1[outside subset]` becomes the excluded instrument and the
+#'   instrument itself stays in the outcome equation, so its direct effect is
+#'   estimated jointly with the treatment effect. With `method = "bpe"` this
+#'   gives the point estimate; with `method = "uci"` or `"ltz"`, `delta` (and an
+#'   optional `violation_pattern`) bounds how much larger the direct effect may
+#'   be outside the subset than inside it. See Details.
+#' @param bpe_nuisance `"by_subset"` (default) estimates fixed effects,
+#'   controls, and the intercept separately inside and outside the subset, as
+#'   subset regressions do; `"shared"` uses one set for the whole sample.
+#' @param bpe_min_n_S Minimum number of observations required both in the
+#'   subset and outside it. Default `200`. This is a floor for estimating the
+#'   subset-specific terms; weak identification is handled by the
+#'   Anderson-Rubin interval rather than by a sample-size or F threshold.
+#' @param bpe_min_clusters_S Minimum number of clusters required both in the
+#'   subset and outside it when `vcov = "cluster"`. Default `30`.
+#' @param bpe_min_varZ_S Minimum residual variance of the instrument required in
+#'   each group. Default `1e-6`.
+#' @param bpe_equiv_ratio Reporting threshold for the subset's first stage as a
+#'   share of the full-sample first stage. Reported in the diagnostics; it does
+#'   not determine eligibility, because the joint model does not require a zero
+#'   first stage in the subset. Default `0.2`.
+#' @param bpe_not_applicable Behavior when the BPE eligibility checks fail. One
+#'   of `"na"` (default) to return NA estimates, or `"error"` to stop.
 #' @param scale_instrument One of `"residual_sd"` (default) or `"none"`.
 #' @param grid List controlling UCI bounds or other tuning parameters. For
 #'   scalar UCI, if `grid$delta` is supplied and
@@ -1017,18 +1029,31 @@ spliv_eval_pattern <- function(pattern, data) {
 #' Patterned sensitivity currently supports one endogenous treatment, one
 #' excluded instrument, and one researcher-specified pattern at a time.
 #'
-#' Confirmatory BPE is not a subgroup-search procedure. The researcher must
-#' supply a pre-specified `bpe_design()` object, the package validates that
-#' subset, documents why its direct effect is transportable to the target
-#' sample, and BPE proceeds only if the confirmatory eligibility checks pass.
+#' Confirmatory BPE is not a subgroup-search procedure. The researcher
+#' supplies a pre-specified `bpe_design()` object with a substantive rationale
+#' and a transportability rationale. The joint BPE model is
+#' \deqn{y = \beta x + \gamma z + \textrm{nuisance} + u, \quad
+#'       x = \pi_S z + \kappa\, z\, 1[\textrm{outside } S] + \textrm{nuisance} + v,}
+#' with \eqn{z\, 1[\textrm{outside } S]} as the excluded instrument and
+#' \eqn{z} as a control. It identifies \eqn{\beta} when the first stage
+#' differs between the subset and the rest of the sample
+#' (\eqn{\kappa \neq 0}). It does not require a zero first stage in the
+#' subset; when \eqn{\pi_S = 0} it targets the same parameter as the earlier
+#' plug-in BPE. Its identifying assumption is that the direct effect
+#' \eqn{\gamma} is the same inside and outside the subset. With
+#' `method = "uci"` or `"ltz"`, the model adds
+#' \eqn{\theta\, d\, \tilde z\, 1[\textrm{outside } S] / \sigma_{\tilde z}},
+#' where \eqn{\tilde z} is the residualized instrument, \eqn{d} is the
+#' optional `violation_pattern` (normalized among units outside the subset),
+#' and `delta` bounds \eqn{|\theta|}.
 #'
-#' The first-stage F-statistic is still reported for diagnostics, but
-#' confirmatory BPE eligibility is determined by the pre-specification checks,
-#' subset size, cluster count, residualized instrument variation, and a
-#' first-stage equivalence interval.
-#'
-#' BPE reduced-form covariance is propagated as a full covariance matrix and can
-#' optionally be inflated via `bpe_transport`.
+#' `fit$bpe_diagnostics` reports the subset and outside first stages, the
+#' first-stage F statistic for their difference, an Anderson-Rubin interval for
+#' the treatment effect (robust to a weak difference, and possibly unbounded),
+#' the subset's first stage as a share of the full-sample first stage, and the
+#' full-sample IV estimate. Eligibility depends on the pre-specification
+#' checks, subset and outside sizes, cluster counts, and residual instrument
+#' variation, not on the F statistic.
 #'
 #' @name spliv
 #' @examples
@@ -1048,14 +1073,11 @@ spliv <- function(formula,
                   delta = NULL,
                   violation_pattern = NULL,
                   bpe_design = NULL,
-                  bpe_kappa = 1,
-                  bpe_min_n_S = 2000,
+                  bpe_nuisance = c("by_subset", "shared"),
+                  bpe_min_n_S = 200,
                   bpe_min_clusters_S = 30,
                   bpe_min_varZ_S = 1e-6,
-                  bpe_equiv_margin = NULL,
-                  bpe_equiv_level = 0.95,
-                  bpe_transport = c("sampling", "conservative"),
-                  bpe_transport_kappa = 0,
+                  bpe_equiv_ratio = 0.2,
                   bpe_not_applicable = c("na", "error"),
                   scale_instrument = c("residual_sd", "none"),
                   grid = list()) {
@@ -1076,14 +1098,11 @@ spliv <- function(formula,
     delta = delta,
     violation_pattern = violation_pattern,
     bpe_design = bpe_design,
-    bpe_kappa = bpe_kappa,
+    bpe_nuisance = bpe_nuisance,
     bpe_min_n_S = bpe_min_n_S,
     bpe_min_clusters_S = bpe_min_clusters_S,
     bpe_min_varZ_S = bpe_min_varZ_S,
-    bpe_equiv_margin = bpe_equiv_margin,
-    bpe_equiv_level = bpe_equiv_level,
-    bpe_transport = bpe_transport,
-    bpe_transport_kappa = bpe_transport_kappa,
+    bpe_equiv_ratio = bpe_equiv_ratio,
     bpe_not_applicable = bpe_not_applicable,
     scale_instrument = scale_instrument,
     grid = grid
@@ -1101,14 +1120,11 @@ spliv <- function(formula,
                         delta = NULL,
                         violation_pattern = NULL,
                         bpe_design = NULL,
-                        bpe_kappa = 1,
-                        bpe_min_n_S = 2000,
+                        bpe_nuisance = c("by_subset", "shared"),
+                        bpe_min_n_S = 200,
                         bpe_min_clusters_S = 30,
                         bpe_min_varZ_S = 1e-6,
-                        bpe_equiv_margin = NULL,
-                        bpe_equiv_level = 0.95,
-                        bpe_transport = c("sampling", "conservative"),
-                        bpe_transport_kappa = 0,
+                        bpe_equiv_ratio = 0.2,
                         bpe_not_applicable = c("na", "error"),
                         scale_instrument = c("residual_sd", "none"),
                         grid = list(),
@@ -1121,20 +1137,25 @@ spliv <- function(formula,
     method <- method[[1L]]
   }
   method_out <- match.arg(tolower(method), c("ltz", "uci", "bpe"))
-  bpe_transport <- match.arg(tolower(bpe_transport), c("sampling", "conservative"))
   bpe_not_applicable <- match.arg(tolower(bpe_not_applicable), c("na", "error"))
+  bpe_nuisance <- match.arg(bpe_nuisance)
   scale_instrument <- match.arg(scale_instrument)
 
+  # BPE is a design: with `bpe_design`, the model becomes the joint BPE model
+  # (R/bpe_joint.R). `method = "bpe"` is its point estimate; `method = "uci"` or
+  # `"ltz"` with `delta` or a pattern bounds the transport assumption.
   method_core <- if (identical(method_out, "bpe")) "ltz" else method_out
-  bpe_requested <- identical(method_out, "bpe")
+  bpe_requested <- identical(method_out, "bpe") || !is.null(bpe_design)
+  if (bpe_requested && !inherits(bpe_design, "spliv_bpe_design")) {
+    stop("`bpe_design` must be a `bpe_design()` object when `method = \"bpe\"`.")
+  }
+  if (identical(method_out, "bpe") && is.null(delta) && is.null(prior)) {
+    delta <- 0
+  }
 
   if (identical(method_out, "uci") && is.null(delta) &&
       is.null(grid$delta) && is.null(grid$gmin) && is.null(grid$gmax)) {
     delta <- 0
-  }
-
-  if (bpe_requested && !identical(method_core, "ltz")) {
-    stop("BPE is only available with `method = \"bpe\"`.")
   }
 
   if (is.null(.prepared)) {
@@ -1147,7 +1168,13 @@ spliv <- function(formula,
       cluster = cluster,
       violation_pattern = violation_pattern,
       scale_instrument = scale_instrument,
-      bpe_requested = bpe_requested,
+      bpe_design = if (bpe_requested) bpe_design else NULL,
+      bpe_nuisance = bpe_nuisance,
+      bpe_level = grid$level %||% 0.95,
+      bpe_equiv_ratio = bpe_equiv_ratio,
+      bpe_min_n_S = bpe_min_n_S,
+      bpe_min_clusters_S = bpe_min_clusters_S,
+      bpe_min_varZ_S = bpe_min_varZ_S,
       path_method = method_core,
       prepare_path_cache = .prepare_path_cache
     )
@@ -1173,87 +1200,37 @@ spliv <- function(formula,
     return(.prepared)
   }
 
-  bpe_diag <- NULL
+  bpe_diag <- .prepared$bpe_diagnostics
   err_msgs <- character(0)
   warn_msgs <- .prepared$warn_msgs %||% character(0)
 
-  if (bpe_requested) {
-    if (!is.null(prior)) {
-      warn_msgs <- c(warn_msgs, "`prior` was supplied but BPE was requested; using the confirmatory BPE-learned prior.")
+  if (bpe_requested && isTRUE(bpe_diag$not_applicable)) {
+    if (identical(bpe_not_applicable, "error")) {
+      stop(bpe_diag$message)
     }
-
-    if (!inherits(bpe_design, "spliv_bpe_design")) {
-      stop("`bpe_design` must be a `bpe_design()` object when `method = \"bpe\"`.")
-    }
-    design_obj <- bpe_design
-    z_names <- .default_uci_inst(X, Z)
-
-    validation <- bpe_validate_design(
+    err_msgs <- c(err_msgs, bpe_diag$message)
+    return(.make_not_applicable_fit(
+      call = match.call(),
       formula = formula,
-      data = data,
-      design = design_obj,
       fe = fe,
       fe_engine = fe_engine,
       vcov = vcov,
       cluster = cluster,
-      z_names = z_names,
-      bpe_min_n_S = bpe_min_n_S,
-      bpe_min_clusters_S = bpe_min_clusters_S,
-      bpe_min_varZ_S = bpe_min_varZ_S,
-      bpe_equiv_margin = bpe_equiv_margin,
-      bpe_equiv_level = bpe_equiv_level,
-      bpe_transport = bpe_transport,
-      bpe_transport_kappa = bpe_transport_kappa,
-      bpe_kappa = bpe_kappa,
-      scale_instrument = scale_instrument
-    )
-
-    bpe_diag <- validation
-    bpe_diag$not_applicable <- !isTRUE(validation$eligibility_passed)
-    bpe_diag$subset_size <- validation$n_S
-    bpe_diag$F_S <- as.numeric(validation$first_stage_f_statistic)
-    bpe_diag$f_stat_S <- as.numeric(validation$first_stage_f_statistic)
-    bpe_diag$gamma_S <- validation$reduced_form_direct_effect
-    bpe_diag$SE_gamma_S <- sqrt(pmax(0, diag(validation$reduced_form_sampling_cov)))
-    names(bpe_diag$SE_gamma_S) <- names(validation$reduced_form_direct_effect)
-    bpe_diag$z_names <- validation$instrument
-
-    warn_msgs <- c(warn_msgs, validation$warnings %||% character(0))
-    bpe_prior <- .align_bpe_prior_to_Z(validation, Z)
-
-    if (!isTRUE(validation$eligibility_passed)) {
-      if (bpe_not_applicable == "error") {
-        stop(validation$message)
-      }
-
-      err_msgs <- c(err_msgs, validation$message)
-      warn_msgs <- c(warn_msgs, validation$message)
-
-      return(.make_not_applicable_fit(
-        call = match.call(),
-        formula = formula,
-        fe = fe,
-        fe_engine = fe_engine,
-        vcov = vcov,
-        cluster = cluster,
-        method_out = method_out,
-        method_core = method_core,
-        coef_names = colnames(X),
-        prior = bpe_prior,
-        grid = grid,
-        bpe_diag = bpe_diag,
-        msg = validation$message,
-        y = y,
-        X = X,
-        Z = Z,
-        W = W,
-        cluster_id = cluster_id,
-        scale_instrument = scale_instrument,
-        residualized_instrument_sd = residualized_instrument_sd
-      ))
-    }
-
-    prior <- bpe_prior
+      method_out = method_out,
+      method_core = method_core,
+      coef_names = colnames(X),
+      prior = prior,
+      grid = grid,
+      bpe_diag = bpe_diag,
+      msg = bpe_diag$message,
+      y = y,
+      X = X,
+      Z = Z,
+      W = W,
+      cluster_id = cluster_id,
+      scale_instrument = scale_instrument,
+      residualized_instrument_sd = residualized_instrument_sd
+    ))
   }
 
   if (method_core == "ltz") {
@@ -1418,7 +1395,10 @@ spliv <- function(formula,
     if (!is.null(theta_delta) && (is.null(grid$gmin) || is.null(grid$gmax))) {
       theta_delta <- as.numeric(theta_delta)
       if (length(theta_delta) != 1 || !is.finite(theta_delta) || theta_delta < 0) {
-        stop("`delta` must be a non-negative finite scalar for patterned UCI.")
+        stop(
+          "`delta` must be a non-negative finite scalar for patterned UCI (including BPE transport); ",
+          "use `grid = list(gmin = ..., gmax = ...)` for an asymmetric range."
+        )
       }
       gmin <- grid$gmin %||% -theta_delta
       gmax <- grid$gmax %||% theta_delta
@@ -1580,7 +1560,12 @@ print.spliv_fit <- function(x, ...) {
   if (!is.null(x$fe)) {
     cat("  FE:", deparse(x$fe), "(engine:", x$fe_engine, ")\n")
   }
-  if (!is.null(x$violation_pattern)) {
+  if (isTRUE(x$bpe) && identical(x$method, "bpe")) {
+    cat("  transport assumption: the instrument's direct effect is the same inside and outside the subset\n")
+  } else if (isTRUE(x$bpe) && !is.null(x$violation_pattern)) {
+    cat("  transport violation:", x$violation_pattern$name,
+        "(direct effect outside the subset minus inside it, per SD of the instrument)\n")
+  } else if (!is.null(x$violation_pattern)) {
     cat("  violation pattern:", x$violation_pattern$name,
         paste0("(normalize = \"", x$violation_pattern$normalize, "\")"), "\n")
     w <- x$violation_pattern$effective_weight
@@ -1590,6 +1575,19 @@ print.spliv_fit <- function(x, ...) {
   }
   if (length(x$errors) > 0) {
     cat("  errors:", paste(x$errors, collapse = " | "), "\n")
+  }
+  if (isTRUE(x$bpe) && !is.null(x$bpe_diagnostics)) {
+    b <- x$bpe_diagnostics
+    ar <- b$anderson_rubin
+    fmt <- function(v) format(signif(v, 4))
+    cat("  BPE design:", b$design_name, paste0("(nuisance: ", b$nuisance, ")"), "\n")
+    cat("    first stage in subset / outside:", fmt(b$first_stage_S[["estimate"]]), "/",
+        fmt(b$first_stage_outside[["estimate"]]), "; F for the difference:", fmt(b$first_stage_F), "\n")
+    cat("    Anderson-Rubin interval:", if (identical(ar$type, "two rays")) {
+      paste0("(-Inf, ", fmt(ar$gap[1]), "] and [", fmt(ar$gap[2]), ", Inf)")
+    } else {
+      paste0("[", fmt(ar$lower), ", ", fmt(ar$upper), "]")
+    }, "\n")
   }
   if (length(x$warnings) > 0) {
     cat("  notes:", paste(x$warnings, collapse = "\n         "), "\n")

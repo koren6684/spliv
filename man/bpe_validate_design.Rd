@@ -12,20 +12,18 @@ bpe_validate_design(
   fe_engine = c("fixest", "lfe"),
   vcov = c("iid", "hc1", "cluster"),
   cluster = NULL,
-  z_names = NULL,
-  bpe_min_n_S = 2000,
+  bpe_nuisance = c("by_subset", "shared"),
+  bpe_min_n_S = 200,
   bpe_min_clusters_S = 30,
   bpe_min_varZ_S = 1e-06,
-  bpe_equiv_margin,
-  bpe_equiv_level = 0.95,
-  bpe_transport = c("sampling", "conservative"),
-  bpe_transport_kappa = 0,
-  bpe_kappa = 1,
+  bpe_equiv_ratio = 0.2,
+  level = 0.95,
   scale_instrument = c("residual_sd", "none")
 )
 }
 \arguments{
-\item{formula}{IV formula \code{y ~ X | Z}.}
+\item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
+appear on both sides, for example \code{y ~ x + w | z + w}.}
 
 \item{data}{Data frame.}
 
@@ -37,60 +35,50 @@ bpe_validate_design(
 
 \item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}.}
 
-\item{cluster}{Cluster ids or one-sided formula when \code{vcov = "cluster"}.}
+\item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
 
-\item{z_names}{Optional instrument name for BPE. Confirmatory BPE currently
-supports exactly one instrument.}
+\item{bpe_nuisance}{\code{"by_subset"} (default) estimates fixed effects,
+controls, and the intercept separately inside and outside the subset, as
+subset regressions do; \code{"shared"} uses one set for the whole sample.}
 
-\item{bpe_min_n_S}{Minimum subset size threshold.}
+\item{bpe_min_n_S}{Minimum number of observations required both in the
+subset and outside it. Default \code{200}. This is a floor for estimating the
+subset-specific terms; weak identification is handled by the
+Anderson-Rubin interval rather than by a sample-size or F threshold.}
 
-\item{bpe_min_clusters_S}{Minimum number of clusters required in the subset
-when clustered covariance is used.}
+\item{bpe_min_clusters_S}{Minimum number of clusters required both in the
+subset and outside it when \code{vcov = "cluster"}. Default \code{30}.}
 
-\item{bpe_min_varZ_S}{Minimum residualized instrument variance required in
-the subset.}
+\item{bpe_min_varZ_S}{Minimum residual variance of the instrument required in
+each group. Default \code{1e-6}.}
 
-\item{bpe_equiv_margin}{Researcher-specified equivalence margin. With
-\code{scale_instrument = "residual_sd"}, this bounds the first-stage effect in
-residual treatment standard deviations associated with a one-residual-SD
-instrument shift. With \code{scale_instrument = "none"}, it bounds the raw
-first-stage coefficient. Eligibility uses the corresponding confidence
-interval, not the first-stage F-statistic.}
+\item{bpe_equiv_ratio}{Reporting threshold for the subset's first stage as a
+share of the full-sample first stage. Reported in the diagnostics; it does
+not determine eligibility, because the joint model does not require a zero
+first stage in the subset. Default \code{0.2}.}
 
-\item{bpe_equiv_level}{Confidence level used for the first-stage equivalence
-interval.}
+\item{level}{Confidence level for the reported intervals.}
 
-\item{bpe_transport}{One of \code{"sampling"} or \code{"conservative"}. Sampling uses
-the estimated reduced-form sampling covariance. Conservative adds the
-documented inflation controlled by \code{bpe_transport_kappa}.}
-
-\item{bpe_transport_kappa}{Non-negative scalar controlling the conservative
-transport covariance inflation.}
-
-\item{bpe_kappa}{Positive scalar multiplier applied to the transported BPE
-covariance before it is embedded into the LTZ prior.}
-
-\item{scale_instrument}{One of \code{"residual_sd"} or \code{"none"}.}
+\item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
 }
 \value{
-An object of class \code{"spliv_bpe_validation"} containing design
-metadata, subset diagnostics, first-stage equivalence diagnostics, reduced-
-form direct-effect estimates, and covariance components for confirmatory
-BPE.
+An object of class \code{"spliv_bpe_validation"}.
 }
 \description{
-Runs the confirmatory BPE eligibility diagnostics for a pre-specified design
-without fitting the final SPLIV model.
+Runs the joint BPE diagnostics for a pre-specified design without fitting
+the final model: the first stage inside and outside the subset, the
+first-stage F statistic for their difference, an Anderson-Rubin interval for
+the treatment effect, the subset's first stage as a share of the full-sample
+first stage, the full-sample IV estimate, and the eligibility checks. See
+\code{\link[=spliv]{spliv()}} for the joint BPE model.
 }
 \examples{
 set.seed(2)
-d <- data.frame(
-  y = rnorm(80), x = rnorm(80), z = rnorm(80),
-  inactive = rep(c(TRUE, FALSE), each = 40)
-)
+d <- data.frame(z = rnorm(400), inactive = rep(c(TRUE, FALSE), each = 200))
+d$x <- ifelse(d$inactive, 0, 1) * d$z + rnorm(400)
+d$y <- 0.5 * d$x + 0.2 * d$z + rnorm(400)
 design <- bpe_design("Inactive", ~ inactive,
   rationale = "The treatment channel is absent.",
   transportability_rationale = "The direct-effect mechanism applies to the target sample.")
-bpe_validate_design(y ~ x | z, d, design,
-  bpe_min_n_S = 20, bpe_equiv_margin = 1)
+bpe_validate_design(y ~ x | z, d, design, vcov = "hc1", bpe_min_n_S = 100)
 }

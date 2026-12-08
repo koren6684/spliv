@@ -16,14 +16,11 @@ spliv(
   delta = NULL,
   violation_pattern = NULL,
   bpe_design = NULL,
-  bpe_kappa = 1,
-  bpe_min_n_S = 2000,
+  bpe_nuisance = c("by_subset", "shared"),
+  bpe_min_n_S = 200,
   bpe_min_clusters_S = 30,
   bpe_min_varZ_S = 1e-06,
-  bpe_equiv_margin = NULL,
-  bpe_equiv_level = 0.95,
-  bpe_transport = c("sampling", "conservative"),
-  bpe_transport_kappa = 0,
+  bpe_equiv_ratio = 0.2,
   bpe_not_applicable = c("na", "error"),
   scale_instrument = c("residual_sd", "none"),
   grid = list()
@@ -59,44 +56,40 @@ standard deviation of a zero-mean normal direct-effect prior.}
 
 \item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
 direct effect of the instrument may vary across observations. If omitted,
-LTZ/UCI use the uniform direct-effect behavior. This argument is currently
-supported for LTZ and UCI, but not for
-confirmatory BPE.}
+LTZ/UCI use the uniform direct-effect behavior. With \code{bpe_design}, the
+pattern shapes the transport violation outside the subset.}
 
-\item{bpe_design}{A pre-specified \code{bpe_design()} object for confirmatory BPE.
-A non-empty subset rationale and transportability rationale are required
-when \code{method = "bpe"}.}
+\item{bpe_design}{A pre-specified \code{bpe_design()} object. Supplying it turns
+the model into the joint BPE model: the subset interaction
+\verb{instrument x 1[outside subset]} becomes the excluded instrument and the
+instrument itself stays in the outcome equation, so its direct effect is
+estimated jointly with the treatment effect. With \code{method = "bpe"} this
+gives the point estimate; with \code{method = "uci"} or \code{"ltz"}, \code{delta} (and an
+optional \code{violation_pattern}) bounds how much larger the direct effect may
+be outside the subset than inside it. See Details.}
 
-\item{bpe_kappa}{Positive scalar multiplier applied to the confirmatory BPE
-covariance after transport adjustment.}
+\item{bpe_nuisance}{\code{"by_subset"} (default) estimates fixed effects,
+controls, and the intercept separately inside and outside the subset, as
+subset regressions do; \code{"shared"} uses one set for the whole sample.}
 
-\item{bpe_min_n_S}{Minimum subset size required for BPE eligibility. Default
-\code{2000}.}
+\item{bpe_min_n_S}{Minimum number of observations required both in the
+subset and outside it. Default \code{200}. This is a floor for estimating the
+subset-specific terms; weak identification is handled by the
+Anderson-Rubin interval rather than by a sample-size or F threshold.}
 
-\item{bpe_min_clusters_S}{Minimum number of clusters required in subset \code{S}
-when \code{vcov = "cluster"}. Default \code{30}.}
+\item{bpe_min_clusters_S}{Minimum number of clusters required both in the
+subset and outside it when \code{vcov = "cluster"}. Default \code{30}.}
 
-\item{bpe_min_varZ_S}{Minimum residualized instrument variance required in
-subset \code{S}. Default \code{1e-6}.}
+\item{bpe_min_varZ_S}{Minimum residual variance of the instrument required in
+each group. Default \code{1e-6}.}
 
-\item{bpe_equiv_margin}{Researcher-specified first-stage equivalence margin.
-With \code{scale_instrument = "residual_sd"}, the margin is measured in
-residual treatment standard deviations per one-residual-SD instrument
-shift. With \code{scale_instrument = "none"}, it is on the raw first-stage
-coefficient scale. Confirmatory BPE currently supports one treatment and
-one instrument.}
+\item{bpe_equiv_ratio}{Reporting threshold for the subset's first stage as a
+share of the full-sample first stage. Reported in the diagnostics; it does
+not determine eligibility, because the joint model does not require a zero
+first stage in the subset. Default \code{0.2}.}
 
-\item{bpe_equiv_level}{Confidence level for the first-stage equivalence check.}
-
-\item{bpe_transport}{One of \code{"sampling"} or \code{"conservative"}. Sampling uses
-the estimated reduced-form sampling covariance; conservative adds the
-inflation controlled by \code{bpe_transport_kappa}.}
-
-\item{bpe_transport_kappa}{Non-negative scalar controlling the conservative
-transport covariance inflation.}
-
-\item{bpe_not_applicable}{Behavior when subset diagnostics fail. One of \code{"na"}
-(default) to return NA estimates, or \code{"error"} to stop.}
+\item{bpe_not_applicable}{Behavior when the BPE eligibility checks fail. One
+of \code{"na"} (default) to return NA estimates, or \code{"error"} to stop.}
 
 \item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
 
@@ -136,18 +129,31 @@ value.
 Patterned sensitivity currently supports one endogenous treatment, one
 excluded instrument, and one researcher-specified pattern at a time.
 
-Confirmatory BPE is not a subgroup-search procedure. The researcher must
-supply a pre-specified \code{bpe_design()} object, the package validates that
-subset, documents why its direct effect is transportable to the target
-sample, and BPE proceeds only if the confirmatory eligibility checks pass.
+Confirmatory BPE is not a subgroup-search procedure. The researcher
+supplies a pre-specified \code{bpe_design()} object with a substantive rationale
+and a transportability rationale. The joint BPE model is
+\deqn{y = \beta x + \gamma z + \textrm{nuisance} + u, \quad
+      x = \pi_S z + \kappa\, z\, 1[\textrm{outside } S] + \textrm{nuisance} + v,}
+with \eqn{z\, 1[\textrm{outside } S]} as the excluded instrument and
+\eqn{z} as a control. It identifies \eqn{\beta} when the first stage
+differs between the subset and the rest of the sample
+(\eqn{\kappa \neq 0}). It does not require a zero first stage in the
+subset; when \eqn{\pi_S = 0} it targets the same parameter as the earlier
+plug-in BPE. Its identifying assumption is that the direct effect
+\eqn{\gamma} is the same inside and outside the subset. With
+\code{method = "uci"} or \code{"ltz"}, the model adds
+\eqn{\theta\, d\, \tilde z\, 1[\textrm{outside } S] / \sigma_{\tilde z}},
+where \eqn{\tilde z} is the residualized instrument, \eqn{d} is the
+optional \code{violation_pattern} (normalized among units outside the subset),
+and \code{delta} bounds \eqn{|\theta|}.
 
-The first-stage F-statistic is still reported for diagnostics, but
-confirmatory BPE eligibility is determined by the pre-specification checks,
-subset size, cluster count, residualized instrument variation, and a
-first-stage equivalence interval.
-
-BPE reduced-form covariance is propagated as a full covariance matrix and can
-optionally be inflated via \code{bpe_transport}.
+\code{fit$bpe_diagnostics} reports the subset and outside first stages, the
+first-stage F statistic for their difference, an Anderson-Rubin interval for
+the treatment effect (robust to a weak difference, and possibly unbounded),
+the subset's first stage as a share of the full-sample first stage, and the
+full-sample IV estimate. Eligibility depends on the pre-specification
+checks, subset and outside sizes, cluster counts, and residual instrument
+variation, not on the F statistic.
 }
 \examples{
 set.seed(1)

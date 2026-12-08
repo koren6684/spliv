@@ -140,12 +140,17 @@ plot(path, term = "x")
 
 ### Confirmatory BPE
 
-Confirmatory Beyond Plausibly Exogenous (BPE) analysis begins with a
-pre-specified, outcome-independent instrument-inactive subset and an explicit
-transportability rationale. The package validates the proposed design and
-estimates the BPE model only when the eligibility diagnostics pass. The default
-`sampling` transport carries the estimated reduced-form sampling covariance;
-`conservative` adds a pre-specified covariance inflation.
+A Beyond Plausibly Exogenous (BPE) design uses a pre-specified,
+outcome-independent subset where theory says the instrument should not move
+the treatment. `spliv()` fits it as one model: the instrument enters the
+outcome equation as a control, its interaction with membership outside the
+subset is the excluded instrument, and the treatment effect is identified by
+the difference between the subset's first stage and the rest of the sample's.
+The subset's first stage does not have to be zero. The identifying assumption
+is transport: the instrument's direct effect is the same inside and outside
+the subset. By default, fixed effects, controls, and the intercept are
+estimated separately inside and outside the subset (`bpe_nuisance =
+"by_subset"`).
 
 ```r
 design <- bpe_design(
@@ -155,40 +160,33 @@ design <- bpe_design(
   variables_used = "inactive",
   subset_type = "theory_defined",
   pre_specified = TRUE,
-  transportability_rationale = "The subset direct effect is informative for the target sample."
+  transportability_rationale = "The instrument's direct effect is the same in both subsets."
 )
 
-# This illustrative margin allows a first-stage effect of 0.25 residual
-# treatment SD per one-residual-SD instrument shift. In substantive work,
-# pre-specify the margin; do not tune it to make BPE pass.
-bpe_margin <- 0.25
+# The example data have 120 observations per subset; the default floor is 200.
+bpe_fit <- spliv(f, d, method = "bpe", bpe_design = design, vcov = "hc1",
+                 bpe_min_n_S = 100)
+bpe_fit
+```
 
-validation <- bpe_validate_design(
-  f,
-  d,
-  design = design,
-  vcov = "hc1",
-  bpe_min_n_S = 40,
-  bpe_equiv_margin = bpe_margin
-)
+The printed fit reports the first stage inside and outside the subset, the F
+statistic for their difference, and an Anderson-Rubin interval for the
+treatment effect that stays valid when the difference is weak (it can be
+unbounded). Eligibility depends on the design record, subset sizes, cluster
+counts, and residual instrument variation, not on the F statistic.
+`bpe_validate_design()` returns the same diagnostics without the final fit.
 
-validation[c(
-  "n_S",
-  "equivalence_passed",
-  "eligibility_passed"
-)]
+To bound violations of transport, pass the design to UCI or LTZ. `delta` then
+bounds how much larger the direct effect may be outside the subset than
+inside it, per residual SD of the instrument; a `violation_pattern` shapes
+that difference and is normalized among units outside the subset. Paths and
+tipping points work the same way:
 
-bpe_fit <- spliv(
-  f,
-  d,
-  method = "bpe",
-  bpe_design = design,
-  vcov = "hc1",
-  bpe_min_n_S = 40,
-  bpe_equiv_margin = bpe_margin
-)
-
-bpe_fit$estimates
+```r
+transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
+                                    delta = seq(0, 0.5, by = 0.05),
+                                    vcov = "hc1", bpe_min_n_S = 100)
+spliv_tipping_point(transport)
 ```
 
 `bpe_explore_subsets()` is an exploratory diagnostic. Searching across

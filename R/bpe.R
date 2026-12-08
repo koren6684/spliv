@@ -254,6 +254,112 @@
   )
 }
 
+# ---- Subset first-stage diagnostics (exploratory screens) -------------------
+# Used by bpe_explore_subsets(); confirmatory BPE uses the joint model in
+# R/bpe_joint.R.
+
+.bpe_build_regression_design <- function(main_var, z_name, Z_sub, W_sub, fe_present) {
+  Z_interest <- as.matrix(Z_sub[, z_name, drop = FALSE])
+  colnames(Z_interest) <- z_name
+
+  W_sub <- if (is.null(W_sub)) {
+    matrix(0, nrow = nrow(Z_interest), ncol = 0)
+  } else {
+    as.matrix(W_sub)
+  }
+  keep_w <- setdiff(colnames(W_sub), z_name)
+  W_keep <- if (length(keep_w) == 0) {
+    matrix(0, nrow = nrow(Z_interest), ncol = 0)
+  } else {
+    W_sub[, keep_w, drop = FALSE]
+  }
+
+  X_full <- cbind(Z_interest, W_keep)
+  if (!fe_present) {
+    X_full <- cbind("(Intercept)" = 1, X_full)
+  }
+
+  X_restricted <- W_keep
+  if (!fe_present) {
+    X_restricted <- cbind("(Intercept)" = 1, X_restricted)
+  }
+
+  list(
+    y = as.numeric(main_var),
+    X_full = as.matrix(X_full),
+    X_restricted = as.matrix(X_restricted),
+    z_name = z_name
+  )
+}
+
+.bpe_first_stage_f_statistic <- function(main_var, X_full, X_restricted) {
+  fit_u <- .ols_fit_fast(main_var, X_full)
+  rss_u <- sum(fit_u$resid^2)
+
+  if (ncol(X_restricted) == 0) {
+    rss_r <- sum(main_var^2)
+  } else {
+    fit_r <- .ols_fit_fast(main_var, X_restricted)
+    rss_r <- sum(fit_r$resid^2)
+  }
+
+  q <- ncol(X_full) - ncol(X_restricted)
+  n <- length(main_var)
+  p_u <- ncol(X_full)
+  den_df <- n - p_u
+  if (q <= 0 || den_df <= 0 || !is.finite(rss_u) || rss_u <= 0) {
+    return(NA_real_)
+  }
+  ((rss_r - rss_u) / q) / (rss_u / den_df)
+}
+
+.bpe_first_stage_diagnostics <- function(main_var,
+                                         Z_sub,
+                                         W_sub,
+                                         z_name,
+                                         fe_present,
+                                         vcov,
+                                         cluster_id = NULL,
+                                         level = 0.95) {
+  reg <- .bpe_build_regression_design(
+    main_var = main_var,
+    z_name = z_name,
+    Z_sub = Z_sub,
+    W_sub = W_sub,
+    fe_present = fe_present
+  )
+
+  fit <- .iv_2sls_mats(
+    y = reg$y,
+    X = reg$X_full,
+    Z = reg$X_full,
+    vcov = vcov,
+    cluster_id = cluster_id
+  )
+
+  z_pos <- match(z_name, colnames(reg$X_full))
+  if (is.na(z_pos)) {
+    stop("First-stage instrument `", z_name, "` was not found by column name.")
+  }
+  coef_hat <- as.numeric(fit$beta[z_pos])
+  se_hat <- sqrt(pmax(0, diag(fit$vcov)[z_pos]))
+  zcrit <- stats::qnorm(1 - (1 - level) / 2)
+  ci <- c(coef_hat - zcrit * se_hat, coef_hat + zcrit * se_hat)
+  f_stat <- .bpe_first_stage_f_statistic(
+    main_var = reg$y,
+    X_full = reg$X_full,
+    X_restricted = reg$X_restricted
+  )
+
+  list(
+    coefficient = setNames(coef_hat, z_name),
+    se = setNames(se_hat, z_name),
+    ci = matrix(ci, nrow = 1, dimnames = list(z_name, c("lower", "upper"))),
+    f_statistic = setNames(f_stat, z_name),
+    f_type = if (identical(vcov, "cluster")) "conventional_ols_diagnostic" else "conventional_ols_diagnostic"
+  )
+}
+
 .bpe_exploration_warning_text <- function() {
   paste(
     "This function is exploratory. It should not be used for confirmatory BPE",
@@ -475,19 +581,4 @@ bpe_explore_subsets <- function(data,
     diagnostics = out,
     message = out$message[sel] %||% ""
   )
-}
-
-.embed_prior_by_names <- function(inst_names, z_names, mu_hat, omega_hat) {
-  m <- length(inst_names)
-  mu <- rep(0, m)
-  Omega <- matrix(0, m, m)
-  idx <- match(z_names, inst_names)
-  if (any(is.na(idx))) {
-    stop("Some z_names were not found in instrument names.")
-  }
-  mu[idx] <- as.numeric(mu_hat)
-  Omega[idx, idx] <- as.matrix(omega_hat)
-  names(mu) <- inst_names
-  dimnames(Omega) <- list(inst_names, inst_names)
-  list(mu = mu, Omega = Omega, inst_names = inst_names)
 }
