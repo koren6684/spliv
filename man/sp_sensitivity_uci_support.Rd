@@ -48,7 +48,7 @@ sp_sensitivity_uci_support(
 Data frame with sensitivity path.
 }
 \description{
-UCI Sensitivity over Delta Grid
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use \code{\link[=spliv_sensitivity_path]{spliv_sensitivity_path()}} with \code{method = "uci"} instead.
 }
 \examples{
 set.seed(11)

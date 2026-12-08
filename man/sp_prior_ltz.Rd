@@ -33,7 +33,7 @@ sp_prior_ltz(
 List with \code{mu}, \code{omega}, and instrument names.
 }
 \description{
-Build LTZ Prior Matrices for Chosen Instruments
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use \code{spliv(method = "ltz", delta = ...)} instead.
 }
 \examples{
 set.seed(9)

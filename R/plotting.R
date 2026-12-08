@@ -62,6 +62,8 @@
 
 #' Build LTZ Prior Matrices for Chosen Instruments
 #'
+#' Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use `spliv(method = "ltz", delta = ...)` instead.
+#'
 #' @param formula Formula or `spliv_fit`.
 #' @param data Data frame when `formula` is a formula.
 #' @param inst_vary Instrument(s) with non-degenerate prior.
@@ -82,6 +84,7 @@ sp_prior_ltz <- function(formula, data = NULL,
                              sd = 1,
                              vcov = c("hc1", "hc0", "iid", "cluster"),
                              cluster = NULL) {
+  .spliv_deprecated("sp_prior_ltz()", '`spliv(method = "ltz", delta = ...)` or a `prior = list(mu = ..., Omega = ...)`')
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
   inp <- .resolve_plot_inputs(formula, data)
 
@@ -103,6 +106,8 @@ sp_prior_ltz <- function(formula, data = NULL,
 }
 
 #' LTZ Sensitivity over Delta Grid
+#'
+#' Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use [spliv_sensitivity_path()] with `method = "ltz"` instead.
 #'
 #' @param formula Formula or `spliv_fit`.
 #' @param data Data frame when `formula` is a formula.
@@ -133,6 +138,7 @@ sp_sensitivity_ltz_normal <- function(formula, data = NULL,
                                           vcov = c("hc1", "hc0", "iid", "cluster"),
                                           cluster = NULL,
                                           scale_instrument = c("residual_sd", "none")) {
+  .spliv_deprecated("sp_sensitivity_ltz_normal()", '`spliv_sensitivity_path(method = "ltz")`')
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
   scale_instrument <- match.arg(scale_instrument)
   inp <- .resolve_plot_inputs(formula, data)
@@ -198,6 +204,8 @@ sp_sensitivity_ltz_normal <- function(formula, data = NULL,
 
 #' UCI Sensitivity over Delta Grid
 #'
+#' Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use [spliv_sensitivity_path()] with `method = "uci"` instead.
+#'
 #' @param formula Formula or `spliv_fit`.
 #' @param data Data frame when `formula` is a formula.
 #' @param term Coefficient name to track.
@@ -229,6 +237,7 @@ sp_sensitivity_uci_support <- function(formula, data = NULL,
                                            vcov = c("hc1", "hc0", "iid", "cluster"),
                                            cluster = NULL,
                                            scale_instrument = c("residual_sd", "none")) {
+  .spliv_deprecated("sp_sensitivity_uci_support()", '`spliv_sensitivity_path(method = "uci")`')
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
   scale_instrument <- match.arg(scale_instrument)
   inp <- .resolve_plot_inputs(formula, data)
@@ -295,6 +304,8 @@ sp_sensitivity_uci_support <- function(formula, data = NULL,
 
 #' LTZ Sensitivity with Normal Approximation to U(0, delta)
 #'
+#' Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use [spliv_sensitivity_path()] with `method = "ltz"` instead.
+#'
 #' @inheritParams sp_sensitivity_ltz_normal
 #' @return Data frame with sensitivity path.
 #' @examples
@@ -309,6 +320,7 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
                                                        vcov = c("hc1", "hc0", "iid", "cluster"),
                                                        cluster = NULL,
                                                        scale_instrument = c("residual_sd", "none")) {
+  .spliv_deprecated("sp_sensitivity_ltz_uniform01_as_normal()", '`spliv_sensitivity_path(method = "ltz")`')
   out <- sp_sensitivity_ltz_normal(
     formula = formula,
     data = data,
@@ -507,17 +519,22 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
     pattern_info$pattern_type %||% NA_character_
   }
 
+  effective_weight <- if (is.null(pattern_info)) 1 else pattern_info$effective_weight %||% NA_real_
+
   data.frame(
     term = as.character(term),
     delta = as.numeric(delta),
     method = as.character(method),
     estimate = as.numeric(estimate_out),
+    conf.low = as.numeric(conf_low),
+    conf.high = as.numeric(conf_high),
     conf_low = as.numeric(conf_low),
     conf_high = as.numeric(conf_high),
     contains_zero = as.logical(contains_zero),
     pattern_name = rep(pattern_name, length(term)),
     pattern_type = rep(pattern_type, length(term)),
     violation_pattern_used = rep(!is.null(pattern_info), length(term)),
+    effective_weight = rep(as.numeric(effective_weight), length(term)),
     scale_instrument = rep(fit$scale_instrument %||% NA_character_, length(term)),
     nobs = rep(length(fit$internals$y %||% numeric(0)), length(term)),
     se = as.numeric(raw_se),
@@ -538,6 +555,8 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
   out$delta <- as.numeric(delta)
   out$method <- as.character(method)
   out$estimate <- NA_real_
+  out$conf.low <- NA_real_
+  out$conf.high <- NA_real_
   out$conf_low <- NA_real_
   out$conf_high <- NA_real_
   out$contains_zero <- NA
@@ -584,6 +603,68 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
   list(values = tipping, messages = messages)
 }
 
+# Exact tipping points from the prepared path design --------------------------
+# Uses the same direct-effect regressor, scaling, covariance, and level as the
+# path, and solves for the smallest delta whose interval includes zero.
+.path_exact_tipping <- function(prepared, method, dots) {
+  level <- dots$grid$level %||% 0.95
+  X <- prepared$X
+  Z <- prepared$Z
+  scale_instrument <- prepared$scale_instrument
+  state <- prepared$violation_pattern_state
+  g1 <- NULL
+  Omega1 <- NULL
+
+  if (!is.null(state)) {
+    G <- as.matrix(state$direct_effect)
+    g1 <- 1
+    Omega1 <- matrix(1, 1, 1)
+  } else if (identical(method, "uci")) {
+    inst <- dots$grid$inst %||% .default_uci_inst(X, Z)
+    if (!is.character(inst)) {
+      inst <- colnames(Z)[as.integer(inst)]
+    }
+    G <- Z[, inst, drop = FALSE]
+    g1 <- if (identical(scale_instrument, "none")) {
+      rep(1, length(inst))
+    } else {
+      1 / prepared$residualized_instrument_sd[inst]
+    }
+  } else {
+    excluded <- .spliv_excluded_instruments(X, Z)
+    if (length(excluded) != 1) {
+      return(NULL)
+    }
+    G <- Z
+    sd1 <- if (identical(scale_instrument, "none")) 1 else prepared$residualized_instrument_sd[[excluded]]
+    Omega1 <- matrix(0, ncol(Z), ncol(Z), dimnames = list(colnames(Z), colnames(Z)))
+    Omega1[excluded, excluded] <- 1 / sd1^2
+  }
+
+  terms <- .iv_sensitivity_terms(
+    y = prepared$y, X = X, Z = Z, G = G,
+    vcov = prepared$vcov,
+    cluster_id = prepared$cluster_id,
+    prepared_design = prepared$iv_design
+  )
+  .exact_tipping_points(terms, method = method, level = level, g1 = g1, Omega1 = Omega1,
+                        coef_names = colnames(X))
+}
+
+.exact_tipping_messages <- function(values) {
+  msg <- stats::setNames(rep("", length(values)), names(values))
+  msg[values == 0] <- "Baseline interval already includes zero."
+  msg[is.infinite(values)] <- "The direct effect does not move this coefficient."
+  msg
+}
+
+# Residual SD of the outcome after fixed effects and exogenous controls --------
+# The scale for reporting delta as a share of the outcome's residual variation.
+.residual_outcome_sd <- function(prepared, fe_present) {
+  y_resid <- .bpe_residualize_vector(prepared$y, W_sub = prepared$W, fe_present = fe_present)
+  stats::sd(as.numeric(y_resid))
+}
+
 #' Sensitivity Path over Delta Grid
 #'
 #' Runs `spliv()` repeatedly over a user-supplied `delta_grid` and returns a
@@ -608,9 +689,14 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
 #'
 #' @return A data frame with class `c("spliv_sensitivity_path", "data.frame")`.
 #'   The returned object includes path columns such as `delta`, `method`,
-#'   `estimate`, `conf_low`, `conf_high`, `contains_zero`, and pattern metadata,
-#'   plus attributes containing the original call, the supplied grid, and a
-#'   tipping-point summary.
+#'   `estimate`, `conf.low`, `conf.high`, `contains_zero`,
+#'   `effective_weight`, and pattern metadata, plus attributes containing the
+#'   original call, the supplied grid, grid and exact tipping points (see
+#'   [spliv_tipping_point()]), and `residual_outcome_sd`, the standard
+#'   deviation of the outcome after fixed effects and exogenous controls, for
+#'   reporting `delta` as a share of the outcome's residual variation. The
+#'   columns `conf_low` and `conf_high` duplicate `conf.low` and `conf.high`
+#'   and will be removed in the next release.
 #' @examples
 #' set.seed(5)
 #' d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
@@ -721,33 +807,65 @@ spliv_sensitivity_path <- function(formula,
   class(out) <- c("spliv_sensitivity_path", "data.frame")
 
   tipping <- .compute_tipping_points(out)
+  exact <- tryCatch(.path_exact_tipping(prepared, method, dots), error = function(e) NULL)
   attr(out, "call") <- match.call(expand.dots = FALSE)
   attr(out, "delta_grid") <- delta_grid
   attr(out, "method") <- method
   attr(out, "pattern") <- violation_pattern
   attr(out, "tipping_point") <- tipping$values
   attr(out, "tipping_point_message") <- tipping$messages
+  attr(out, "tipping_point_exact") <- exact
+  attr(out, "tipping_point_exact_message") <- if (is.null(exact)) NULL else .exact_tipping_messages(exact)
+  attr(out, "residual_outcome_sd") <- tryCatch(
+    .residual_outcome_sd(prepared, fe_present = !is.null(dots$fe)),
+    error = function(e) NA_real_
+  )
   out
 }
 
 #' Extract Tipping-Point Delta from a Sensitivity Path
 #'
-#' Returns the tipping-point attribute stored on a
-#' `spliv_sensitivity_path()` object. For each term, the tipping point is the
-#' smallest `delta` on the supplied grid whose interval includes zero.
+#' Returns, for each term, the smallest `delta` at which the interval includes
+#' zero.
+#'
+#' The exact tipping point is solved from the baseline fit. For UCI, the
+#' clustered or robust variance at a fixed direct effect is a quadratic in that
+#' effect, so the union of intervals over `[-delta, delta]` is attained at the
+#' endpoints and the tipping point solves a scalar equation. For LTZ with a
+#' zero-mean prior, the tipping point has the closed form
+#' \eqn{\sqrt{(\hat\beta / z)^2 - SE^2} / |a|}, where \eqn{a} is the shift in
+#' \eqn{\hat\beta} per unit of `delta`. The grid tipping point is the first
+#' value of the supplied `delta_grid` whose interval includes zero; it rounds
+#' the exact value up to the grid.
 #'
 #' @param x A `spliv_sensitivity_path` object.
+#' @param type `"exact"` (default) or `"grid"`.
 #'
-#' @return Named numeric vector of tipping-point values.
+#' @return Named numeric vector of tipping-point values, in the units of
+#'   `delta`. `0` means the baseline interval already includes zero; `Inf`
+#'   (exact) means the direct effect does not move the coefficient; `NA` (grid)
+#'   means no zero crossing on the supplied grid. A `message` attribute explains
+#'   these cases. Divide by `attr(x, "residual_outcome_sd")` to express the
+#'   tipping point as a share of the outcome's residual standard deviation.
 #' @examples
 #' set.seed(6)
 #' d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 #' p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci", delta_grid = c(0, 0.1))
 #' spliv_tipping_point(p)
+#' spliv_tipping_point(p, type = "grid")
 #' @export
-spliv_tipping_point <- function(x) {
+spliv_tipping_point <- function(x, type = c("exact", "grid")) {
   if (!inherits(x, "spliv_sensitivity_path")) {
     stop("`x` must inherit from class `spliv_sensitivity_path`.")
+  }
+  type <- match.arg(type)
+  if (identical(type, "exact")) {
+    out <- attr(x, "tipping_point_exact")
+    if (!is.null(out)) {
+      attr(out, "message") <- attr(x, "tipping_point_exact_message")
+      return(out)
+    }
+    warning("Exact tipping points are not available for this path; returning grid values.", call. = FALSE)
   }
   out <- attr(x, "tipping_point")
   attr(out, "message") <- attr(x, "tipping_point_message")
@@ -809,6 +927,8 @@ spliv_tipping_point <- function(x) {
 
 #' Plot Patterned Sensitivity Output or a Fitted Object
 #'
+#' Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use `plot()` on a fit or sensitivity path instead.
+#'
 #' @param df_plot Data frame returned by a sensitivity helper or a `spliv_fit` object.
 #' @param term Optional term to plot when `df_plot` is a sensitivity-path
 #'   object. If omitted, the first term is plotted (with a warning for multiple
@@ -830,6 +950,7 @@ plot_sp_sensitivity <- function(df_plot,
                                     ylab = "Effect (beta)",
                                     main = "Plausibly Exogenous IV Sensitivity",
                                     ...) {
+  .spliv_deprecated("plot_sp_sensitivity()", '`plot()`')
   if (inherits(df_plot, "spliv_sensitivity_path")) {
     .plot_spliv_sensitivity_path(
       x = df_plot,
@@ -920,11 +1041,6 @@ plot_sp_sensitivity <- function(df_plot,
 #' @export
 plot.spliv_fit <- function(x, ...) {
   plot_sp_sensitivity(x, ...)
-}
-
-#' @export
-plot.plausexog_fit <- function(x, ...) {
-  plot.spliv_fit(x, ...)
 }
 
 #' @export

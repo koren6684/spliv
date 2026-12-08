@@ -412,11 +412,16 @@ test_that("spliv_sensitivity_path computes a tipping point on the supplied grid"
     delta_grid = seq(0, 0.5, by = 0.05),
     vcov = "hc1"
   )
-  tipping <- spliv_tipping_point(path)
+  tipping <- spliv_tipping_point(path, type = "grid")
 
   expect_equal(unname(tipping["x"]), 0.35, tolerance = 1e-12)
   expect_true(is.na(unname(tipping["w"])) || unname(tipping["w"]) >= 0)
   expect_equal(attr(path, "tipping_point")[["x"]], 0.35, tolerance = 1e-12)
+
+  # The exact tipping point lies inside the grid step where the crossing occurs.
+  exact <- spliv_tipping_point(path)
+  expect_gt(unname(exact["x"]), 0.30)
+  expect_lte(unname(exact["x"]), 0.35)
 })
 
 test_that("spliv_sensitivity_path rejects BPE sensitivity paths", {
@@ -433,7 +438,10 @@ test_that("spliv_sensitivity_path rejects BPE sensitivity paths", {
   )
 })
 
-test_that("uniform violation_pattern matches the default scalar LTZ and UCI paths", {
+test_that("uniform violation_pattern matches the default scalar LTZ and UCI paths for the treatment", {
+  # Patterns scale the instrument residualized on controls, so coefficients on
+  # the controls absorb the difference; the treatment coefficient is unchanged.
+  treatment_row <- function(fit) fit$estimates[fit$estimates$term == "x", ]
   d <- make_pattern_sensitivity_data(n = 5000, seed = 46)
   f <- y ~ x + w | z + w
   uniform_pattern <- spliv_pattern(
@@ -452,8 +460,8 @@ test_that("uniform violation_pattern matches the default scalar LTZ and UCI path
     violation_pattern = uniform_pattern
   )
 
-  expect_equal(fit_uci_default$estimates$conf.low, fit_uci_uniform$estimates$conf.low, tolerance = 1e-10)
-  expect_equal(fit_uci_default$estimates$conf.high, fit_uci_uniform$estimates$conf.high, tolerance = 1e-10)
+  expect_equal(treatment_row(fit_uci_default)$conf.low, treatment_row(fit_uci_uniform)$conf.low, tolerance = 1e-10)
+  expect_equal(treatment_row(fit_uci_default)$conf.high, treatment_row(fit_uci_uniform)$conf.high, tolerance = 1e-10)
 
   fit_ltz_default <- spliv(f, data = d, method = "ltz", vcov = "hc1", delta = 0.2)
   fit_ltz_uniform <- spliv(
@@ -465,9 +473,9 @@ test_that("uniform violation_pattern matches the default scalar LTZ and UCI path
     violation_pattern = uniform_pattern
   )
 
-  expect_equal(fit_ltz_default$estimates$estimate, fit_ltz_uniform$estimates$estimate, tolerance = 1e-10)
-  expect_equal(fit_ltz_default$estimates$conf.low, fit_ltz_uniform$estimates$conf.low, tolerance = 1e-10)
-  expect_equal(fit_ltz_default$estimates$conf.high, fit_ltz_uniform$estimates$conf.high, tolerance = 1e-10)
+  expect_equal(treatment_row(fit_ltz_default)$estimate, treatment_row(fit_ltz_uniform)$estimate, tolerance = 1e-10)
+  expect_equal(treatment_row(fit_ltz_default)$conf.low, treatment_row(fit_ltz_uniform)$conf.low, tolerance = 1e-10)
+  expect_equal(treatment_row(fit_ltz_default)$conf.high, treatment_row(fit_ltz_uniform)$conf.high, tolerance = 1e-10)
 })
 
 test_that("non-uniform violation_pattern changes the sensitivity adjustment", {

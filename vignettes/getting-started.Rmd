@@ -60,12 +60,23 @@ patterned_ltz <- spliv(f, d, method = "ltz", delta = 0.20, vcov = "hc1",
                        violation_pattern = pattern)
 patterned_uci$estimates
 patterned_ltz$estimates
+patterned_uci$violation_pattern$effective_weight
 ```
+
+The effective weight says how much the pattern moves the estimate relative to a
+uniform direct effect of the same `delta`. With one instrument, a pattern with
+effective weight `w` is equivalent to a uniform direct effect of `w * delta`.
+Under `normalize = "max_abs"`, `delta` is the direct effect where the pattern
+peaks; `normalize = "mean_abs"` makes `delta` the average direct effect, and
+`normalize = "effective"` sets `w = 1`, so patterns can be compared at the same
+effective violation.
 
 ## Sensitivity paths and tipping points
 
-Paths make the sensitivity grid explicit. A tipping point is reported only when
-the supplied interval contains zero at a grid value.
+Paths make the sensitivity grid explicit. The tipping point is the smallest
+`delta` at which the interval includes zero. `spliv_tipping_point()` solves for
+it exactly from the baseline fit; `type = "grid"` returns the first grid value
+whose interval includes zero.
 
 ```{r paths}
 path <- spliv_sensitivity_path(
@@ -74,6 +85,7 @@ path <- spliv_sensitivity_path(
 )
 head(path)
 spliv_tipping_point(path)
+spliv_tipping_point(path, type = "grid")
 ```
 
 ## Confirmatory BPE design and validation

@@ -39,6 +39,9 @@ sp_uci(
 Data frame with union confidence intervals.
 }
 \description{
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use \code{spliv(method = "uci", grid = ...)} instead.
+}
+\details{
 Formula-level wrapper over the matrix core UCI implementation.
 }
 \examples{

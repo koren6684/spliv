@@ -227,7 +227,26 @@
 #'   to define the pattern.
 #' @param pattern_type Optional short label such as `"theory_defined"` or
 #'   `"design_based"`.
-#' @param normalize One of `"max_abs"` (default), `"sd"`, or `"none"`.
+#' @param normalize How the pattern is scaled before it multiplies the
+#'   direct-effect coefficient. One of:
+#'   * `"max_abs"` (default): divide by the largest absolute value, so `delta`
+#'     is the direct effect where the pattern peaks.
+#'   * `"mean_abs"`: divide by the mean absolute value, so `delta` is the
+#'     average direct effect across the estimation sample.
+#'   * `"sd"`: divide by the sample standard deviation.
+#'   * `"effective"`: rescale so the pattern's effective weight is 1, so `delta`
+#'     moves the estimate as much as a uniform direct effect of `delta` would.
+#'     Requires the model, so it is applied inside [spliv()] and
+#'     [spliv_sensitivity_path()], not by [spliv_eval_pattern()].
+#'   * `"none"`: use the supplied values as they are.
+#'
+#'   Fits report the pattern's effective weight: the instrument-variation-
+#'   weighted mean of the scaled pattern, \eqn{w = \sum_i \tilde z_i^2 d_i /
+#'   \sum_i \tilde z_i^2}, where \eqn{\tilde z} is the instrument residualized
+#'   on fixed effects and controls. With one instrument, a patterned direct
+#'   effect of `delta` moves the treatment estimate as much as a uniform direct
+#'   effect of `w * delta`, so patterned and uniform tipping points differ by
+#'   roughly a factor of `1 / w`.
 #' @param center Logical; if `TRUE`, subtracts the estimation-sample mean before
 #'   normalization.
 #' @param pre_specified Logical indicator for whether the pattern was chosen
@@ -248,7 +267,7 @@ spliv_pattern <- function(name,
                           rationale,
                           variables_used = NULL,
                           pattern_type = NULL,
-                          normalize = c("max_abs", "sd", "none"),
+                          normalize = c("max_abs", "mean_abs", "sd", "effective", "none"),
                           center = FALSE,
                           pre_specified = TRUE,
                           notes = NULL) {
@@ -449,10 +468,17 @@ spliv_pattern <- function(name,
 
   warnings <- character(0)
   scale_factor <- 1
-  if (identical(pattern$normalize, "max_abs")) {
+  # "effective" starts from max_abs; .prepare_violation_pattern() then rescales
+  # by the effective weight, which depends on the model's instrument.
+  if (pattern$normalize %in% c("max_abs", "effective")) {
     scale_factor <- max(abs(work_sample))
     if (!is.finite(scale_factor) || scale_factor <= 0) {
       stop("Violation pattern `", pattern$name, "` cannot be normalized by `max_abs`.")
+    }
+  } else if (identical(pattern$normalize, "mean_abs")) {
+    scale_factor <- mean(abs(work_sample))
+    if (!is.finite(scale_factor) || scale_factor <= 0) {
+      stop("Violation pattern `", pattern$name, "` cannot be normalized by `mean_abs`.")
     }
   } else if (identical(pattern$normalize, "sd")) {
     scale_factor <- stats::sd(work_sample)
@@ -498,6 +524,13 @@ spliv_pattern <- function(name,
 #' spliv_eval_pattern(p, d)
 #' @export
 spliv_eval_pattern <- function(pattern, data) {
+  if (inherits(pattern, "spliv_pattern") && identical(pattern$normalize, "effective")) {
+    stop(
+      "`normalize = 'effective'` depends on the model's instrument, so it is applied inside ",
+      "`spliv()` and `spliv_sensitivity_path()`. Fit the model and read ",
+      "`fit$violation_pattern$effective_weight` instead."
+    )
+  }
   out <- .spliv_eval_pattern_sample(pattern = pattern, data = data, sample_idx = rep(TRUE, nrow(data)))
   structure(
     out$values,
@@ -623,7 +656,9 @@ spliv_eval_pattern <- function(pattern, data) {
                                        X,
                                        Z,
                                        residualized_instrument_sd,
-                                       scale_instrument) {
+                                       scale_instrument,
+                                       W = NULL,
+                                       fe_present = FALSE) {
   if (!inherits(violation_pattern, "spliv_pattern")) {
     stop("`violation_pattern` must inherit from class `spliv_pattern`.")
   }
@@ -634,14 +669,58 @@ spliv_eval_pattern <- function(pattern, data) {
     data = data,
     sample_idx = sample_idx
   )
+
+  # The pattern scales the instrument's identifying variation: the instrument
+  # residualized on fixed effects and controls. This makes the direct effect
+  # invariant to the instrument's location and to how controls enter, and
+  # matches the residualization behind `residualized_instrument_sd`.
+  z_resid <- .bpe_residualize_vector(
+    Z[, targets$z_name, drop = TRUE],
+    W_sub = W,
+    fe_present = fe_present
+  )
   z_scaled <- .spliv_pattern_scale_vector(
-    z_vec = Z[, targets$z_name, drop = TRUE],
+    z_vec = z_resid,
     z_name = targets$z_name,
     residualized_instrument_sd = residualized_instrument_sd,
     scale_instrument = scale_instrument
   )
 
-  direct_effect <- as.numeric(pattern_eval$values) * as.numeric(z_scaled$values)
+  # Effective weight: the instrument-variation-weighted mean of the pattern.
+  # With one instrument, a patterned direct effect of delta moves the treatment
+  # estimate as much as a uniform direct effect of w * delta.
+  d <- as.numeric(pattern_eval$values)
+  z2 <- as.numeric(z_resid)^2
+  effective_weight <- sum(z2 * d) / sum(z2)
+  effective_scale <- 1
+  if (identical(violation_pattern$normalize, "effective")) {
+    if (!is.finite(effective_weight) || abs(effective_weight) < sqrt(.Machine$double.eps)) {
+      stop(
+        "Violation pattern `", violation_pattern$name, "` has an effective weight of zero, ",
+        "so it cannot be rescaled with `normalize = 'effective'`."
+      )
+    }
+    effective_scale <- effective_weight
+    d <- d / effective_scale
+    effective_weight <- 1
+    pattern_eval$values <- d
+    pattern_eval$normalized_summary <- .spliv_pattern_summary(d)
+  }
+  if (identical(violation_pattern$normalize, "max_abs") && is.finite(effective_weight) &&
+      abs(effective_weight) < 0.2) {
+    pattern_eval$warnings <- c(
+      pattern_eval$warnings,
+      paste0(
+        "Violation pattern `", violation_pattern$name, "` has effective weight ",
+        format(signif(effective_weight, 3)), ": with `normalize = 'max_abs'`, delta is the ",
+        "direct effect where the pattern peaks, and the pattern moves the estimate as much as ",
+        "a uniform direct effect of ", format(signif(effective_weight, 3)), " * delta. ",
+        "Consider `normalize = 'mean_abs'` or `normalize = 'effective'` when comparing patterns."
+      )
+    )
+  }
+
+  direct_effect <- d * as.numeric(z_scaled$values)
   direct_effect_mat <- matrix(
     direct_effect,
     ncol = 1,
@@ -660,6 +739,8 @@ spliv_eval_pattern <- function(pattern, data) {
     sample_n = pattern_eval$sample_n,
     raw_pattern_summary = pattern_eval$raw_summary,
     normalized_pattern_summary = pattern_eval$normalized_summary,
+    effective_weight = effective_weight,
+    effective_scale = effective_scale,
     direct_effect_regressor_summary = .spliv_pattern_summary(direct_effect),
     delta_theta_interpretation = if (identical(scale_instrument, "residual_sd")) {
       paste(
@@ -786,7 +867,9 @@ spliv_eval_pattern <- function(pattern, data) {
       X = X,
       Z = Z,
       residualized_instrument_sd = residualized_instrument_sd,
-      scale_instrument = scale_instrument
+      scale_instrument = scale_instrument,
+      W = W,
+      fe_present = !is.null(fe)
     )
     violation_pattern_info <- violation_pattern_state$info
     warn_msgs <- c(warn_msgs, violation_pattern_state$warnings %||% character(0))
@@ -1497,16 +1580,19 @@ print.spliv_fit <- function(x, ...) {
     cat("  FE:", deparse(x$fe), "(engine:", x$fe_engine, ")\n")
   }
   if (!is.null(x$violation_pattern)) {
-    cat("  violation pattern:", x$violation_pattern$name, "\n")
+    cat("  violation pattern:", x$violation_pattern$name,
+        paste0("(normalize = \"", x$violation_pattern$normalize, "\")"), "\n")
+    w <- x$violation_pattern$effective_weight
+    if (!is.null(w) && is.finite(w)) {
+      cat("  effective weight relative to a uniform direct effect:", format(signif(w, 3)), "\n")
+    }
   }
   if (length(x$errors) > 0) {
     cat("  errors:", paste(x$errors, collapse = " | "), "\n")
   }
+  if (length(x$warnings) > 0) {
+    cat("  notes:", paste(x$warnings, collapse = "\n         "), "\n")
+  }
   print(x$estimates)
   invisible(x)
-}
-
-#' @export
-print.plausexog_fit <- function(x, ...) {
-  print.spliv_fit(x, ...)
 }

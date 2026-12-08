@@ -1,3 +1,59 @@
+# spliv (development version)
+
+## Changes in results
+
+- Patterned direct effects now multiply the instrument residualized on fixed
+  effects and controls, the same residualization behind
+  `scale_instrument = "residual_sd"`. Results no longer depend on the
+  instrument's location. Models with fixed effects and no other controls give
+  the same results as before. Patterned results in models with controls
+  change; for the treatment coefficient, a uniform pattern still reproduces the
+  default analysis exactly.
+- `spliv_tipping_point()` now returns the exact tipping point by default,
+  solved from the baseline fit, rather than the first grid value whose interval
+  includes zero. Use `type = "grid"` for the previous behavior.
+
+## New features
+
+- Every patterned fit and sensitivity path reports the pattern's effective
+  weight (`fit$violation_pattern$effective_weight`, and an `effective_weight`
+  column in paths): the instrument-variation-weighted mean of the scaled
+  pattern. With one instrument, a pattern with effective weight `w` moves the
+  estimate as much as a uniform direct effect of `w * delta`. Fits note when a
+  `max_abs` pattern has an effective weight below 0.2, and `print()` shows the
+  weight and any notes.
+- `spliv_pattern()` gains `normalize = "mean_abs"`, which makes `delta` the
+  average direct effect, and `normalize = "effective"`, which sets the
+  effective weight to 1 so patterns can be compared at the same effective
+  violation.
+- Sensitivity paths store `residual_outcome_sd`, the standard deviation of the
+  outcome after fixed effects and controls, for reporting `delta` as a share of
+  the outcome's residual variation.
+- Paths gain `conf.low` and `conf.high` columns, matching fitted objects.
+
+## Speed
+
+- UCI intervals are computed in closed form from one baseline fit: at a fixed
+  direct effect, the 2SLS estimate is linear and its variance is quadratic in
+  that effect, so every grid point is evaluated without refitting. Because the
+  bounds are attained at the corners of the direct-effect box, any grid that
+  includes the corners gives the same intervals.
+- Clustered variances sum scores with `rowsum()` instead of looping over
+  clusters. On a 72,169-observation panel with 6,680 clusters, a 21-step UCI
+  path over 21 values of `delta` now takes under a second; in 0.2.1 it did not
+  finish in four minutes.
+
+## Deprecated
+
+- `sp_ltz()`, `sp_uci()`, `sp_prior_ltz()`, `sp_sensitivity_ltz_normal()`,
+  `sp_sensitivity_ltz_uniform01_as_normal()`, `sp_sensitivity_uci_support()`,
+  and `plot_sp_sensitivity()` now warn and will be removed in the next release.
+  Use `spliv()`, `spliv_sensitivity_path()`, and `plot()` instead.
+- The `conf_low` and `conf_high` path columns duplicate `conf.low` and
+  `conf.high` and will be removed in the next release.
+- The unused `print()` and `plot()` methods for class `plausexog_fit` were
+  removed.
+
 # spliv 0.2.1
 
 - `spliv_sensitivity_path()` now reuses invariant formula parsing,

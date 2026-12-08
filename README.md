@@ -84,6 +84,8 @@ uniform$estimates
 
 Use a theory-motivated `spliv_pattern()` to allow the possible direct effect to vary with an observed exposure. The package supports both bounded UCI and local-to-zero (LTZ) sensitivity.
 
+Every patterned fit reports the pattern's effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same `delta`. With one instrument, a pattern with effective weight `w` is equivalent to a uniform direct effect of `w * delta`, so patterned tipping points are close to the uniform tipping point divided by `w`. Under `normalize = "max_abs"`, `delta` is the direct effect where the pattern peaks and `w` can be small; `normalize = "mean_abs"` makes `delta` the average direct effect, and `normalize = "effective"` sets `w = 1`.
+
 ```r
 pattern <- spliv_pattern(
   name = "Exposure pattern",
@@ -119,7 +121,7 @@ patterned_ltz$estimates
 
 ### Sensitivity paths and tipping points
 
-Sensitivity paths report how the estimated interval changes over a pre-specified range of direct-effect magnitudes. The tipping point is the first value on the supplied grid at which the interval includes zero.
+Sensitivity paths report how the estimated interval changes over a pre-specified range of direct-effect magnitudes. The tipping point is the smallest direct effect at which the interval includes zero. `spliv_tipping_point()` solves for it exactly; `type = "grid"` returns the first grid value instead. Divide by `attr(path, "residual_outcome_sd")` to report it as a share of the outcome's residual standard deviation.
 
 ```r
 path <- spliv_sensitivity_path(
