@@ -1,6 +1,7 @@
-.onLoad <- function(libname, pkgname) {
-  utils::globalVariables(c("delta", "method", "conf.low", "conf.high", "estimate"))
-}
+# Columns referenced inside ggplot2::aes() in the plot methods
+utils::globalVariables(c("delta", "method", "conf.low", "conf.high", "estimate",
+                         "x", "y", "bound", "excludes_zero",
+                         "xmin", "xmax", "ymin", "ymax"))
 
 # Deprecation of the legacy sp_*() interface ----------------------------------
 # Warns when a user calls a legacy function directly. Calls from inside the

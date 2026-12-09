@@ -251,15 +251,10 @@
     V <- S * sum(h^2)
   } else {
     sc <- cbind(h * e_y, h * e_x)
-    if (identical(vcov, "cluster")) {
-      cl <- as.factor(cluster_id)
-      G <- nlevels(cl)
-      sc <- rowsum(sc, cl, reorder = FALSE)
-      cfac <- (G / (G - 1)) * ((n - 1) / max(1, n - m))
-    } else {
-      cfac <- if (identical(vcov, "hc0")) 1 else n / max(1, n - m)
+    V <- .dep_factor(vcov, n, m, cluster_id) * .dep_cross(sc, sc, vcov, cluster_id)
+    if (identical(vcov, "conley")) {
+      V <- .psd_fix(V)
     }
-    V <- cfac * crossprod(sc)
   }
   dimnames(V) <- list(c("y", "x"), c("y", "x"))
   list(coef = b, vcov = V)
@@ -311,8 +306,8 @@
   # Sizes, clusters, and residual instrument variation by group
   n_S <- sum(s)
   n_out <- sum(!s)
-  clusters_S <- if (!is.null(cluster_id)) length(unique(cluster_id[s])) else NA_integer_
-  clusters_out <- if (!is.null(cluster_id)) length(unique(cluster_id[!s])) else NA_integer_
+  clusters_S <- if (identical(vcov, "cluster")) length(unique(cluster_id[s])) else NA_integer_
+  clusters_out <- if (identical(vcov, "cluster")) length(unique(cluster_id[!s])) else NA_integer_
   W_other <- W[, setdiff(colnames(W), z_name), drop = FALSE]
   z_resid <- .bpe_residualize_vector(Z[, z_name, drop = TRUE], W_sub = W_other, fe_present = fe_present)
   varZ_S <- stats::var(z_resid[s])

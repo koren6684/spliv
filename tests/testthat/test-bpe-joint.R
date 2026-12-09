@@ -150,7 +150,7 @@ test_that("a transport gap of theta is absorbed when the transport regressor is 
 test_that("BPE transport paths and exact tipping points agree with the grid", {
   d <- make_bpe_joint_data(seed = 18)
   path <- spliv_sensitivity_path(y ~ x + w | z + w, data = d, method = "uci",
-                                 bpe_design = joint_design(), delta = seq(0, 0.5, by = 0.025),
+                                 bpe_design = joint_design(), delta_grid = seq(0, 0.5, by = 0.025),
                                  vcov = "cluster", cluster = ~ unit)
   tp_exact <- spliv_tipping_point(path, type = "exact")
   tp_grid <- spliv_tipping_point(path, type = "grid")

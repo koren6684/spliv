@@ -321,7 +321,8 @@ spliv_pattern <- function(name,
 }
 
 .spliv_eval_formula_pattern <- function(formula, data) {
-  eval(formula[[2L]], envir = data, enclos = parent.frame())
+  # Look up names outside `data` where the formula was written, as model.frame() does
+  eval(formula[[2L]], envir = data, enclos = environment(formula) %||% parent.frame())
 }
 
 .spliv_eval_function_pattern <- function(fun, data) {
@@ -754,11 +755,13 @@ spliv_eval_pattern <- function(pattern, data) {
                                   path_method = NULL,
                                   prepare_path_cache = FALSE) {
   fe_engine <- match.arg(fe_engine)
-  vcov <- match.arg(tolower(vcov), c("iid", "hc1", "cluster"))
+  vcov_spec <- .normalize_vcov(vcov)
+  vcov <- vcov_spec$type
   scale_instrument <- match.arg(scale_instrument)
   bpe_nuisance <- match.arg(bpe_nuisance)
 
-  extra_vars <- unique(c(all.vars(fe), all.vars(cluster)))
+  extra_vars <- unique(c(all.vars(fe), all.vars(cluster),
+                         if (!is.null(vcov_spec$conley)) .conley_vars(vcov_spec$conley)))
   .sensitivity_path_preparation_event("formula_preparation", prepare_path_cache)
   parsed <- .iv_parse(formula, data, extra_vars = extra_vars)
   .sensitivity_path_preparation_event("complete_case_filtering", prepare_path_cache)
@@ -793,6 +796,11 @@ spliv_eval_pattern <- function(pattern, data) {
       stop("vcov='cluster' requires `cluster`.")
     }
     cluster_id <- .get_cluster_id(cluster, data_cc)
+    .sensitivity_path_preparation_event("cluster_alignment", prepare_path_cache)
+  }
+  if (identical(vcov, "conley")) {
+    # The prepared Conley kernel uses the cluster slot (see R/conley.R).
+    cluster_id <- .conley_kernel(vcov_spec$conley, data_cc)
     .sensitivity_path_preparation_event("cluster_alignment", prepare_path_cache)
   }
 
@@ -907,6 +915,7 @@ spliv_eval_pattern <- function(pattern, data) {
       violation_pattern_info = violation_pattern_info,
       warn_msgs = unique(warn_msgs),
       fe_engine = fe_engine,
+      fe_present = !is.null(fe),
       vcov = vcov,
       scale_instrument = scale_instrument,
       iv_design = iv_design,
@@ -955,7 +964,8 @@ spliv_eval_pattern <- function(pattern, data) {
 #' @param data Data frame.
 #' @param fe Optional one-sided formula of fixed effects.
 #' @param fe_engine FE demeaning engine, one of `"fixest"` or `"lfe"`.
-#' @param vcov One of `"iid"`, `"hc1"`, or `"cluster"`.
+#' @param vcov One of `"iid"`, `"hc1"`, or `"cluster"`, or a [spliv_conley()]
+#'   specification for Conley spatial and serial standard errors.
 #' @param cluster Cluster ids or one-sided formula, required when `vcov = "cluster"`.
 #' @param method One of `"uci"`, `"ltz"`, or `"bpe"`. The default is the
 #'   conventional UCI analysis.
@@ -1132,7 +1142,9 @@ spliv <- function(formula,
                         .prepare_only = FALSE,
                         .prepare_path_cache = FALSE) {
   fe_engine <- match.arg(fe_engine)
-  vcov <- match.arg(tolower(vcov), c("iid", "hc1", "cluster"))
+  if (!inherits(vcov, "spliv_conley")) {
+    vcov <- .normalize_vcov(vcov)$type
+  }
   if (length(method) > 1L) {
     method <- method[[1L]]
   }

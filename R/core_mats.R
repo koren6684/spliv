@@ -23,9 +23,9 @@
 }
 
 .prepare_iv_2sls_design <- function(X, Z,
-                                    vcov = c("hc1", "hc0", "iid", "cluster"),
+                                    vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
                                     cluster_id = NULL) {
-  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
+  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
   X <- as.matrix(X)
   Z <- as.matrix(Z)
 
@@ -40,6 +40,13 @@
 
   cluster_factor <- NULL
   cluster_count <- NULL
+  if (identical(vcov, "conley")) {
+    # The prepared Conley kernel travels in the cluster slot (R/conley.R).
+    if (!inherits(cluster_id, "spliv_conley_kernel")) {
+      stop("vcov = 'conley' requires a prepared Conley kernel.")
+    }
+    cluster_factor <- cluster_id
+  }
   if (identical(vcov, "cluster")) {
     if (is.null(cluster_id)) {
       stop("vcov='cluster' requires cluster_id.")
@@ -71,10 +78,10 @@
 }
 
 .iv_2sls_mats <- function(y, X, Z,
-                          vcov = c("hc1", "hc0", "iid", "cluster"),
+                          vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
                           cluster_id = NULL,
                           prepared_design = NULL) {
-  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
+  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
 
   y <- as.numeric(y)
   if (is.null(prepared_design)) {
@@ -114,27 +121,15 @@
     return(list(beta = beta, vcov = V, resid = u, XZ = XZ, ZZinv = ZZinv, XPZX = XPZX))
   }
 
-  if (vcov %in% c("hc0", "hc1")) {
-    Zu <- Z * u
-    meat_Z <- crossprod(Zu)
-    if (vcov == "hc1") {
-      meat_Z <- (n / max(1, n - k)) * meat_Z
-    }
-    middle <- XZ %*% ZZinv %*% meat_Z %*% ZZinv %*% t(XZ)
-    V <- bread %*% middle %*% bread
-    return(list(beta = beta, vcov = V, resid = u, XZ = XZ, ZZinv = ZZinv, XPZX = XPZX))
-  }
-
-  cluster_id <- prepared_design$cluster_id
-  G <- prepared_design$cluster_count
-
-  # Cluster score sums Z_g'u_g in one pass, one row per cluster.
-  scores <- rowsum(Z * u, cluster_id, reorder = FALSE)
-  meat_Z <- crossprod(scores)
-
-  meat_Z <- (G / (G - 1)) * ((n - 1) / max(1, n - k)) * meat_Z
+  # Robust, clustered, and Conley variances: H meat_Z H', where meat_Z is the
+  # dependence-weighted cross-product of the instrument scores Z_i u_i.
+  dep <- prepared_design$cluster_id
+  meat_Z <- .dep_factor(vcov, n, k, dep) * .dep_cross(Z * u, Z * u, vcov, dep)
   middle <- XZ %*% ZZinv %*% meat_Z %*% ZZinv %*% t(XZ)
   V <- bread %*% middle %*% bread
+  if (identical(vcov, "conley")) {
+    V <- .psd_fix(V)
+  }
   list(beta = beta, vcov = V, resid = u, XZ = XZ, ZZinv = ZZinv, XPZX = XPZX)
 }
 
@@ -242,10 +237,10 @@
 ## its minimum over a box sits at a vertex; the upper bound's maximum does too.
 
 .iv_sensitivity_terms <- function(y, X, Z, G,
-                                  vcov = c("hc1", "hc0", "iid", "cluster"),
+                                  vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
                                   cluster_id = NULL,
                                   prepared_design = NULL) {
-  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster"))
+  vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
   if (is.null(prepared_design)) {
     prepared_design <- .prepare_iv_2sls_design(X = X, Z = Z, vcov = vcov, cluster_id = cluster_id)
   }
@@ -279,27 +274,18 @@
     cfac <- diag(prepared_design$bread) / max(1, n - k)
   } else {
     P <- Z %*% t(H)
-    cfac_scalar <- switch(
-      vcov,
-      hc0 = 1,
-      hc1 = n / max(1, n - k),
-      cluster = {
-        G_cl <- prepared_design$cluster_count
-        (G_cl / (G_cl - 1)) * ((n - 1) / max(1, n - k))
-      }
-    )
+    dep <- prepared_design$cluster_id
+    cfac_scalar <- .dep_factor(vcov, n, k, dep)
     for (j in seq_len(k)) {
-      s_j <- P[, j] * u0
-      T_j <- P[, j] * E
-      if (identical(vcov, "cluster")) {
-        s_j <- rowsum(s_j, prepared_design$cluster_id, reorder = FALSE)
-        T_j <- rowsum(T_j, prepared_design$cluster_id, reorder = FALSE)
+      # Scores of u0 and E projected on row j of H, stacked as [s_j, T_j]
+      ST <- P[, j] * cbind(u0, E)
+      M <- .dep_cross(ST, ST, vcov, dep)
+      if (identical(vcov, "conley")) {
+        M <- .psd_fix(M)
       }
-      s_j <- as.numeric(s_j)
-      T_j <- as.matrix(T_j)
-      s00[j] <- sum(s_j^2)
-      s01[j, ] <- as.numeric(crossprod(T_j, s_j))
-      S11[[j]] <- crossprod(T_j)
+      s00[j] <- M[1, 1]
+      s01[j, ] <- M[-1, 1]
+      S11[[j]] <- M[-1, -1, drop = FALSE]
     }
     cfac <- rep(cfac_scalar, k)
   }

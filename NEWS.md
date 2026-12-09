@@ -59,6 +59,28 @@
 
 ## New features
 
+- `spliv_conley()` specifies Conley standard errors: spatial correlation
+  within a distance cutoff in the same period (uniform or Bartlett kernel,
+  great-circle or Euclidean distance) and serial correlation within a unit up
+  to a lag (Bartlett weights). Pass it as `vcov` to `spliv()`, paths,
+  surfaces, BPE, and `spliv_ri()`. Results match a direct computation exactly
+  and fixest's `vcov_conley()` to within 1-2 percent in cross sections, the
+  difference coming from fixest's spherical distance approximation.
+- `spliv_ri()` runs randomization inference by shuffling whole years of the
+  instrument across all units, which keeps each year's spatial pattern. It
+  inverts the studentized Anderson-Rubin statistic over a grid of treatment
+  effects, allows a bounded direct effect through `delta` (and a
+  `violation_pattern`), uses every permutation when there are few years, and
+  drops observations whose shuffled year has no instrument value.
+- `spliv_sensitivity_surface()` computes intervals over two sensitivity
+  parameters: `delta` against a parameter of a family of violation patterns
+  (UCI), or prior mean against prior SD (LTZ). `plot()` draws the interval
+  bound nearest zero with the exact zero frontier, as a ggplot object when
+  ggplot2 is installed and with base graphics otherwise.
+- Pattern formulas now look up names that are not columns of `data` in the
+  environment where the formula was written, as `model.frame()` does, so
+  patterns can be built inside functions.
+
 - Every patterned fit and sensitivity path reports the pattern's effective
   weight (`fit$violation_pattern$effective_weight`, and an `effective_weight`
   column in paths): the instrument-variation-weighted mean of the scaled

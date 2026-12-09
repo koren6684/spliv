@@ -36,7 +36,8 @@ appear on both sides, for example \code{y ~ x + w | z + w}.}
 
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
-\item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}.}
+\item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}, or a \code{\link[=spliv_conley]{spliv_conley()}}
+specification for Conley spatial and serial standard errors.}
 
 \item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
 

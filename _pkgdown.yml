@@ -15,10 +15,16 @@ reference:
     contents:
       - spliv_pattern
       - spliv_eval_pattern
-  - title: Sensitivity paths and tipping points
+  - title: Sensitivity paths, surfaces, and tipping points
     contents:
       - spliv_sensitivity_path
       - spliv_tipping_point
+      - spliv_sensitivity_surface
+      - plot.spliv_surface
+  - title: Inference
+    contents:
+      - spliv_conley
+      - spliv_ri
   - title: Confirmatory BPE
     contents:
       - bpe_design

@@ -88,6 +88,60 @@ spliv_tipping_point(path)
 spliv_tipping_point(path, type = "grid")
 ```
 
+## Two-dimensional sensitivity surfaces
+
+A sensitivity surface varies two parameters at once. With UCI, the second axis
+indexes a family of violation patterns; here, how sharply the direct effect
+rises with exposure. The black line is the exact frontier where the interval
+first includes zero.
+
+```{r surface, fig.width = 6, fig.height = 4}
+steepness <- function(k) spliv_pattern(
+  ~ exposure^k, name = "Exposure pattern",
+  rationale = "The alternative channel is stronger at higher exposure."
+)
+surface <- spliv_sensitivity_surface(
+  f, d, method = "uci", delta_grid = seq(0, 0.6, by = 0.02),
+  pattern = steepness, pattern_values = c(0.5, 1, 2, 4),
+  pattern_label = "Exponent on exposure", vcov = "hc1"
+)
+attr(surface, "frontier")
+plot(surface)
+```
+
+With LTZ, the axes are the prior mean and SD of the direct effect:
+
+```{r surface-ltz, fig.width = 6, fig.height = 4}
+ltz_surface <- spliv_sensitivity_surface(
+  f, d, method = "ltz", delta_grid = seq(0, 0.6, by = 0.02),
+  mean_grid = seq(-0.3, 0.3, by = 0.05), vcov = "hc1"
+)
+plot(ltz_surface)
+```
+
+## Spatial panels: Conley standard errors and randomization inference
+
+`spliv_conley()` allows scores to be correlated within a distance cutoff in
+the same period and within a unit across periods. `spliv_ri()` shuffles whole
+years of the instrument across all units and inverts the studentized
+Anderson-Rubin statistic.
+
+```{r spatial-panel}
+set.seed(7)
+cells <- data.frame(id = 1:100, lat = runif(100, -5, 5), lon = runif(100, 30, 40))
+p <- merge(cells, data.frame(year = 2001:2008))
+shock <- rnorm(8)
+p$z <- shock[p$year - 2000] * (1 + 0.5 * cos(p$lat)) + rnorm(nrow(p), sd = 0.5)
+p$x <- 0.8 * p$z + rnorm(nrow(p))
+p$y <- 0.5 * p$x + rnorm(nrow(p))
+
+cv <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 2)
+spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)$estimates
+
+spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
+         vcov = cv, draws = 199, seed = 1)
+```
+
 ## Confirmatory BPE design and transport sensitivity
 
 BPE uses an outcome-independent subset, specified before examining the
@@ -124,7 +178,7 @@ how much larger the direct effect may be outside the subset than inside it:
 
 ```{r bpe-transport}
 transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
-                                    delta = seq(0, 0.5, by = 0.05),
+                                    delta_grid = seq(0, 0.5, by = 0.05),
                                     vcov = "hc1", bpe_min_n_S = 100)
 spliv_tipping_point(transport)["x"]
 ```

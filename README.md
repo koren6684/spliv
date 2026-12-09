@@ -138,6 +138,66 @@ spliv_tipping_point(path)
 plot(path, term = "x")
 ```
 
+### Two-dimensional sensitivity surfaces
+
+`spliv_sensitivity_surface()` computes the interval over two sensitivity
+parameters at once. With UCI, the axes are `delta` and a parameter of a family
+of violation patterns, such as how sharply the direct effect rises with
+exposure or how far a spatial spillover reaches. With LTZ, the axes are the
+prior mean and SD of the direct effect. `plot()` draws the interval bound
+nearest zero, with the exact frontier where the interval first includes zero,
+as a ggplot object when ggplot2 is installed.
+
+```r
+steepness <- function(k) spliv_pattern(
+  ~ exposure^k,
+  name = "Exposure pattern",
+  rationale = "The alternative channel is stronger at higher exposure."
+)
+
+surface <- spliv_sensitivity_surface(
+  f, d,
+  method = "uci",
+  delta_grid = seq(0, 0.6, by = 0.02),
+  pattern = steepness,
+  pattern_values = c(0.5, 1, 2, 4),
+  pattern_label = "Exponent on exposure",
+  vcov = "hc1"
+)
+attr(surface, "frontier")
+plot(surface)
+```
+
+### Conley standard errors and randomization inference
+
+For spatial panels, `spliv_conley()` allows scores to be correlated across
+units within a distance cutoff in the same period and within a unit across
+periods (Conley 1999; Hsiang 2010). It can be passed as `vcov` to `spliv()`,
+`spliv_sensitivity_path()`, `spliv_sensitivity_surface()`, and
+`spliv_ri()`, including BPE designs.
+
+`spliv_ri()` tests the treatment effect by shuffling whole years of the
+instrument across all units, which keeps each year's spatial pattern. The
+statistic is the studentized Anderson-Rubin statistic, so the test does not
+depend on instrument strength, and `delta` allows a bounded direct effect as in
+UCI.
+
+```r
+set.seed(7)
+cells <- data.frame(id = 1:150, lat = runif(150, -5, 5), lon = runif(150, 30, 40))
+p <- merge(cells, data.frame(year = 2001:2010))
+shock <- rnorm(10)
+p$z <- shock[p$year - 2000] * (1 + 0.5 * cos(p$lat)) + rnorm(nrow(p), sd = 0.5)
+p$x <- 0.8 * p$z + rnorm(nrow(p))
+p$y <- 0.5 * p$x + rnorm(nrow(p))
+
+cv <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 2)
+spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)$estimates
+
+spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
+         vcov = cv, draws = 499, seed = 1)
+```
+
 ### Confirmatory BPE
 
 A Beyond Plausibly Exogenous (BPE) design uses a pre-specified,
@@ -184,7 +244,7 @@ tipping points work the same way:
 
 ```r
 transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
-                                    delta = seq(0, 0.5, by = 0.05),
+                                    delta_grid = seq(0, 0.5, by = 0.05),
                                     vcov = "hc1", bpe_min_n_S = 100)
 spliv_tipping_point(transport)
 ```
