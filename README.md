@@ -208,9 +208,10 @@ subset is the excluded instrument, and the treatment effect is identified by
 the difference between the subset's first stage and the rest of the sample's.
 The subset's first stage does not have to be zero. The identifying assumption
 is transport: the instrument's direct effect is the same inside and outside
-the subset. By default, fixed effects, controls, and the intercept are
-estimated separately inside and outside the subset (`bpe_nuisance =
-"by_subset"`).
+the subset. When the subset's first stage is not zero, it also assumes the
+treatment effect is the same inside and outside the subset. By default, fixed
+effects, controls, and the intercept are estimated separately inside and
+outside the subset (`bpe_nuisance = "by_subset"`).
 
 ```r
 design <- bpe_design(

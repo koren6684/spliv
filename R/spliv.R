@@ -1050,7 +1050,12 @@ spliv_eval_pattern <- function(pattern, data) {
 #' (\eqn{\kappa \neq 0}). It does not require a zero first stage in the
 #' subset; when \eqn{\pi_S = 0} it targets the same parameter as the earlier
 #' plug-in BPE. Its identifying assumption is that the direct effect
-#' \eqn{\gamma} is the same inside and outside the subset. With
+#' \eqn{\gamma} is the same inside and outside the subset. When
+#' \eqn{\pi_S \neq 0}, it also assumes that \eqn{\beta} is the same
+#' inside and outside the subset; with different effects the estimator returns
+#' \eqn{(\beta_{out}\pi_{out} - \beta_S\pi_S)/(\pi_{out} - \pi_S)}, which
+#' puts negative weight on the subset. When \eqn{\pi_S = 0}, it estimates the
+#' effect outside the subset. With
 #' `method = "uci"` or `"ltz"`, the model adds
 #' \eqn{\theta\, d\, \tilde z\, 1[\textrm{outside } S] / \sigma_{\tilde z}},
 #' where \eqn{\tilde z} is the residualized instrument, \eqn{d} is the

@@ -151,7 +151,10 @@ subset's first stage and the rest of the sample's, with the instrument's
 direct effect estimated as a control. The subset's first stage does not have
 to be zero. The identifying assumption is transport: the direct effect is the
 same inside and outside the subset. The design record requires a non-empty
-transportability rationale.
+transportability rationale. When the subset's first stage is not zero, the
+estimator also assumes that the treatment effect is the same inside and
+outside the subset; when it is zero, the estimate is the effect outside the
+subset.
 
 ```{r bpe}
 design <- bpe_design(

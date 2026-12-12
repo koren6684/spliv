@@ -1,4 +1,4 @@
-# spliv (development version)
+# spliv 0.3.0
 
 ## Changes in results
 
