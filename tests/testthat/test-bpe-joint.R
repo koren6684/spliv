@@ -63,18 +63,17 @@ test_that("joint BPE matches fixest with subset-specific and shared fixed effect
 
   by_subset <- spliv(y ~ x + w | z + w, data = d, fe = ~ unit + period, method = "bpe",
                      bpe_design = joint_design(), vcov = "cluster", cluster = ~ unit)
-  # spliv does not count absorbed fixed effects in the small-sample correction.
-  no_fe_k <- fixest::ssc(fixef.K = "none")
+  # Absorbed fixed effects count in the small-sample correction, except those
+  # nested in the clusters (fixest's default).
   ref_by <- fixest::feols(y ~ z + w:s | unit^s + period^s | x ~ z_out,
-                          data = d, cluster = ~ unit, ssc = no_fe_k)
+                          data = d, cluster = ~ unit)
   expect_equal(by_subset$estimates$estimate[1], unname(coef(ref_by)["fit_x"]), tolerance = 1e-6)
   expect_equal(by_subset$estimates$std.error[1], unname(fixest::se(ref_by)["fit_x"]), tolerance = 1e-6)
 
   shared <- spliv(y ~ x + w | z + w, data = d, fe = ~ unit + period, method = "bpe",
                   bpe_design = joint_design(), bpe_nuisance = "shared",
                   vcov = "cluster", cluster = ~ unit)
-  ref_sh <- fixest::feols(y ~ z + w | unit + period | x ~ z_out, data = d, cluster = ~ unit,
-                          ssc = no_fe_k)
+  ref_sh <- fixest::feols(y ~ z + w | unit + period | x ~ z_out, data = d, cluster = ~ unit)
   expect_equal(shared$estimates$estimate[1], unname(coef(ref_sh)["fit_x"]), tolerance = 1e-6)
   expect_equal(shared$estimates$std.error[1], unname(fixest::se(ref_sh)["fit_x"]), tolerance = 1e-6)
 })

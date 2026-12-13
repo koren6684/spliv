@@ -237,9 +237,11 @@
 
 # OLS coefficient j of y and x on the same regressors, with their joint
 # covariance under spliv's covariance conventions -----------------------------
-.ols_pair_coef <- function(y, x, M, j, vcov, cluster_id = NULL) {
+.ols_pair_coef <- function(y, x, M, j, vcov, cluster_id = NULL, df_fe = 0) {
   n <- nrow(M)
   m <- ncol(M)
+  # Parameters for the small-sample corrections, absorbed fixed effects included
+  m_df <- m + df_fe
   MMinv <- .safe_solve(crossprod(M))
   h <- as.numeric(M %*% MMinv[, j])
   b <- c(y = sum(h * y), x = sum(h * x))
@@ -247,11 +249,11 @@
   e_x <- as.numeric(x - M %*% (MMinv %*% crossprod(M, x)))
 
   if (identical(vcov, "iid")) {
-    S <- crossprod(cbind(e_y, e_x)) / max(1, n - m)
+    S <- crossprod(cbind(e_y, e_x)) / max(1, n - m_df)
     V <- S * sum(h^2)
   } else {
     sc <- cbind(h * e_y, h * e_x)
-    V <- .dep_factor(vcov, n, m, cluster_id) * .dep_cross(sc, sc, vcov, cluster_id)
+    V <- .dep_factor(vcov, n, m_df, cluster_id) * .dep_cross(sc, sc, vcov, cluster_id)
     if (identical(vcov, "conley")) {
       V <- .psd_fix(V)
     }
@@ -294,6 +296,7 @@
 }
 
 .bpe_joint_diagnostics <- function(y, X, Z, W, cluster_id, vcov, fe_present, joint,
+                                   df_fe = 0, df_fe_original = 0,
                                    original_demeaned, level = 0.95, equiv_ratio = 0.2,
                                    min_n_S = 200, min_clusters_S = 30, min_varZ_S = 1e-6) {
   q <- stats::qnorm(1 - (1 - level) / 2)
@@ -316,8 +319,8 @@
   # First stage and reduced form in the joint model
   j_z <- match(z_name, colnames(Z))
   j_ex <- match(excl_name, colnames(Z))
-  pz <- .ols_pair_coef(y, x, Z, j_z, vcov, cluster_id)
-  pe <- .ols_pair_coef(y, x, Z, j_ex, vcov, cluster_id)
+  pz <- .ols_pair_coef(y, x, Z, j_z, vcov, cluster_id, df_fe = df_fe)
+  pe <- .ols_pair_coef(y, x, Z, j_ex, vcov, cluster_id, df_fe = df_fe)
   pi_S <- unname(pz$coef["x"])
   se_pi_S <- sqrt(pz$vcov["x", "x"])
   # kappa: first stage outside the subset minus first stage inside it
@@ -329,9 +332,11 @@
   # Full-sample (original) first stage and IV estimate for comparison
   o <- original_demeaned
   oz <- match(z_name, colnames(o$Z))
-  fs_full <- .ols_pair_coef(o$y, as.numeric(o$X[, x_name]), o$Z, oz, vcov, cluster_id)
+  fs_full <- .ols_pair_coef(o$y, as.numeric(o$X[, x_name]), o$Z, oz, vcov, cluster_id,
+                            df_fe = df_fe_original)
   pi_full <- unname(fs_full$coef["x"])
-  iv_full <- .iv_2sls_mats(o$y, o$X, o$Z, vcov = vcov, cluster_id = cluster_id)
+  iv_full <- .iv_2sls_mats(o$y, o$X, o$Z, vcov = vcov, cluster_id = cluster_id,
+                           df_fe = df_fe_original)
   jx <- match(x_name, colnames(o$X))
   beta_full <- iv_full$beta[jx]
   se_full <- sqrt(iv_full$vcov[jx, jx])

@@ -24,7 +24,8 @@
 
 .prepare_iv_2sls_design <- function(X, Z,
                                     vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
-                                    cluster_id = NULL) {
+                                    cluster_id = NULL,
+                                    df_fe = 0) {
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
   X <- as.matrix(X)
   Z <- as.matrix(Z)
@@ -64,6 +65,9 @@
       Z = Z,
       n = n,
       k = k,
+      # Parameters for the small-sample corrections: the coefficients plus the
+      # fixed effects absorbed by demeaning (see .fe_df_count()).
+      df_k = k + as.numeric(df_fe %||% 0),
       ZZinv = ZZinv,
       XZ = XZ,
       XPZX = XPZX,
@@ -80,7 +84,8 @@
 .iv_2sls_mats <- function(y, X, Z,
                           vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
                           cluster_id = NULL,
-                          prepared_design = NULL) {
+                          prepared_design = NULL,
+                          df_fe = 0) {
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
 
   y <- as.numeric(y)
@@ -89,7 +94,8 @@
       X = X,
       Z = Z,
       vcov = vcov,
-      cluster_id = cluster_id
+      cluster_id = cluster_id,
+      df_fe = df_fe
     )
   } else if (!inherits(prepared_design, "spliv_prepared_iv_design")) {
     stop("`prepared_design` must be an internal prepared IV design.")
@@ -98,7 +104,7 @@
   X <- prepared_design$X
   Z <- prepared_design$Z
   n <- prepared_design$n
-  k <- prepared_design$k
+  k <- prepared_design$df_k %||% prepared_design$k
   ZZinv <- prepared_design$ZZinv
   XZ <- prepared_design$XZ
   XPZX <- prepared_design$XPZX
@@ -127,10 +133,13 @@
   meat_Z <- .dep_factor(vcov, n, k, dep) * .dep_cross(Z * u, Z * u, vcov, dep)
   middle <- XZ %*% ZZinv %*% meat_Z %*% ZZinv %*% t(XZ)
   V <- bread %*% middle %*% bread
+  psd_repaired <- FALSE
   if (identical(vcov, "conley")) {
+    psd_repaired <- !.psd_ok(V)
     V <- .psd_fix(V)
   }
-  list(beta = beta, vcov = V, resid = u, XZ = XZ, ZZinv = ZZinv, XPZX = XPZX)
+  list(beta = beta, vcov = V, resid = u, XZ = XZ, ZZinv = ZZinv, XPZX = XPZX,
+       psd_repaired = psd_repaired)
 }
 
 .sp_ltz_mats <- function(y, X, Z, mu, Omega,
@@ -143,13 +152,15 @@
                         direct_effect_names = NULL,
                         prepared_design = NULL,
                         prepared_fit = NULL,
-                        prepared_A = NULL) {
+                        prepared_A = NULL,
+                        df_fe = 0) {
   fit <- if (is.null(prepared_fit)) {
     .iv_2sls_mats(
       y, X, Z,
       vcov = vcov,
       cluster_id = cluster_id,
-      prepared_design = prepared_design
+      prepared_design = prepared_design,
+      df_fe = df_fe
     )
   } else {
     prepared_fit
@@ -239,10 +250,12 @@
 .iv_sensitivity_terms <- function(y, X, Z, G,
                                   vcov = c("hc1", "hc0", "iid", "cluster", "conley"),
                                   cluster_id = NULL,
-                                  prepared_design = NULL) {
+                                  prepared_design = NULL,
+                                  df_fe = 0) {
   vcov <- match.arg(tolower(vcov), c("hc1", "hc0", "iid", "cluster", "conley"))
   if (is.null(prepared_design)) {
-    prepared_design <- .prepare_iv_2sls_design(X = X, Z = Z, vcov = vcov, cluster_id = cluster_id)
+    prepared_design <- .prepare_iv_2sls_design(X = X, Z = Z, vcov = vcov, cluster_id = cluster_id,
+                                               df_fe = df_fe)
   }
   fit0 <- .iv_2sls_mats(y, X, Z, vcov = vcov, cluster_id = cluster_id,
                         prepared_design = prepared_design)
@@ -251,6 +264,7 @@
   Z <- prepared_design$Z
   n <- prepared_design$n
   k <- prepared_design$k
+  k_df <- prepared_design$df_k %||% k
   H <- prepared_design$H %||% (prepared_design$bread %*% prepared_design$XZ %*% prepared_design$ZZinv)
   G <- as.matrix(G)
   p <- ncol(G)
@@ -271,18 +285,44 @@
       s01[j, ] <- s01_all
       S11[[j]] <- S11_all
     }
-    cfac <- diag(prepared_design$bread) / max(1, n - k)
+    cfac <- diag(prepared_design$bread) / max(1, n - k_df)
+  } else if (identical(vcov, "conley")) {
+    # Conley: the scores of every coefficient for u0 and each column of E,
+    # jointly. Block (a, b) of Mk is the coefficient covariance contributed by
+    # residual columns a and b, so V(gamma) = sum_ab g_a g_b Mk_ab with
+    # g = (1, -gamma). V(0) is the covariance that LTZ uses.
+    P <- Z %*% t(H)
+    dep <- prepared_design$cluster_id
+    R <- cbind(u0, E)
+    Wk <- do.call(cbind, lapply(seq_len(p + 1L), function(a) P * R[, a]))
+    Mk <- .dep_factor(vcov, n, k_df, dep) * .dep_cross(Wk, Wk, vcov, dep)
+    Mk <- (Mk + t(Mk)) / 2
+    for (j in seq_len(k)) {
+      idx <- (seq_len(p + 1L) - 1L) * k + j
+      M <- Mk[idx, idx, drop = FALSE]
+      s00[j] <- M[1, 1]
+      s01[j, ] <- M[-1, 1]
+      S11[[j]] <- M[-1, -1, drop = FALSE]
+    }
+    cfac <- rep(1, k)
+    # A uniform kernel need not give a positive semidefinite covariance. When
+    # Mk is positive semidefinite, so is V(gamma) for every gamma and the
+    # closed form holds. Otherwise V(gamma) is repaired as LTZ repairs V(0)
+    # (negative eigenvalues set to zero) and the bounds are found numerically,
+    # so UCI at delta = 0 equals LTZ at a zero prior.
+    if (!.psd_ok(Mk)) {
+      return(list(beta0 = as.numeric(fit0$beta), vcov0 = fit0$vcov, A = A,
+                  cfac = cfac, s00 = s00, s01 = s01, S11 = S11,
+                  numeric = TRUE, Mk = Mk, k = k, p = p))
+    }
   } else {
     P <- Z %*% t(H)
     dep <- prepared_design$cluster_id
-    cfac_scalar <- .dep_factor(vcov, n, k, dep)
+    cfac_scalar <- .dep_factor(vcov, n, k_df, dep)
     for (j in seq_len(k)) {
       # Scores of u0 and E projected on row j of H, stacked as [s_j, T_j]
       ST <- P[, j] * cbind(u0, E)
       M <- .dep_cross(ST, ST, vcov, dep)
-      if (identical(vcov, "conley")) {
-        M <- .psd_fix(M)
-      }
       s00[j] <- M[1, 1]
       s01[j, ] <- M[-1, 1]
       S11[[j]] <- M[-1, -1, drop = FALSE]
@@ -291,13 +331,29 @@
   }
 
   list(beta0 = as.numeric(fit0$beta), vcov0 = fit0$vcov, A = A,
-       cfac = as.numeric(cfac), s00 = s00, s01 = s01, S11 = S11)
+       cfac = as.numeric(cfac), s00 = s00, s01 = s01, S11 = S11, numeric = FALSE)
+}
+
+# Repaired coefficient variances at each row of gamma (Conley, numeric mode) ----
+.iv_sensitivity_var_numeric <- function(terms, gamma) {
+  gamma <- matrix(gamma, ncol = terms$p)
+  k <- terms$k
+  out <- matrix(0, nrow(gamma), k)
+  Ik <- diag(k)
+  for (r in seq_len(nrow(gamma))) {
+    L <- kronecker(c(1, -gamma[r, ]), Ik)
+    out[r, ] <- diag(.psd_fix(crossprod(L, terms$Mk %*% L)))
+  }
+  pmax(out, 0)
 }
 
 # Estimate and standard error of coefficient j at each row of gamma -----------
 .iv_sensitivity_eval <- function(terms, j, gamma) {
   gamma <- matrix(gamma, ncol = ncol(terms$A))
   est <- terms$beta0[j] - as.numeric(gamma %*% terms$A[j, ])
+  if (isTRUE(terms$numeric)) {
+    return(list(estimate = est, se = sqrt(.iv_sensitivity_var_numeric(terms, gamma)[, j])))
+  }
   quad <- terms$s00[j] -
     2 * as.numeric(gamma %*% terms$s01[j, ]) +
     rowSums((gamma %*% terms$S11[[j]]) * gamma)
@@ -317,10 +373,25 @@
   list(lo = lo, hi = hi)
 }
 
-.box_vertices <- function(half_width) {
-  half_width <- abs(as.numeric(half_width))
-  signs <- as.matrix(expand.grid(rep(list(c(-1, 1)), length(half_width)), KEEP.OUT.ATTRS = FALSE))
-  sweep(signs, 2, half_width, `*`)
+
+# Points of a box [lo, hi] at which UCI bounds are evaluated: the vertices in
+# closed form; a dense grid when the Conley covariance needs repair, because
+# the bounds then need not sit at a vertex.
+.uci_dense_steps <- function(p) {
+  as.integer(min(101, max(2, floor(5000^(1 / p)))))
+}
+
+.uci_box_points <- function(terms, lo, hi = NULL) {
+  if (is.null(hi)) {
+    hi <- abs(as.numeric(lo))
+    lo <- -hi
+  }
+  if (!isTRUE(terms$numeric)) {
+    corners <- as.matrix(expand.grid(Map(function(a, b) unique(c(a, b)), lo, hi), KEEP.OUT.ATTRS = FALSE))
+    return(unname(corners))
+  }
+  p <- length(lo)
+  .make_gamma_grid(gmin = lo, gmax = hi, steps = rep(.uci_dense_steps(p), p))
 }
 
 # Exact tipping point per coefficient -----------------------------------------
@@ -347,7 +418,7 @@
       next
     }
 
-    vertices <- .box_vertices(g1)
+    vertices <- .uci_box_points(terms, g1)
     gap <- function(delta) {
       ev <- .iv_sensitivity_eval(terms, j, delta * vertices)
       if (b > 0) min(ev$estimate - zcrit * ev$se) else -max(ev$estimate + zcrit * ev$se)
@@ -383,7 +454,8 @@
                         coef_names = colnames(X),
                         direct_effect = NULL,
                         direct_effect_names = NULL,
-                        prepared_design = NULL) {
+                        prepared_design = NULL,
+                        df_fe = 0) {
   y <- as.numeric(y)
   X <- as.matrix(X)
   Z <- as.matrix(Z)
@@ -410,17 +482,42 @@
     y = y, X = X, Z = Z, G = G,
     vcov = vcov,
     cluster_id = cluster_id,
-    prepared_design = prepared_design
+    prepared_design = prepared_design,
+    df_fe = df_fe
   )
-  bounds <- .iv_sensitivity_bounds(terms, as.matrix(gamma_grid), level = level)
+  gamma_grid <- as.matrix(gamma_grid)
+  if (isTRUE(terms$numeric)) {
+    # Repaired Conley covariance: add a dense grid over the requested box, the
+    # same points the exact tipping point and the surfaces use.
+    gamma_grid <- rbind(gamma_grid, .uci_box_points(
+      terms, apply(gamma_grid, 2, min), apply(gamma_grid, 2, max)
+    ))
+  }
+  bounds <- .iv_sensitivity_bounds(terms, gamma_grid, level = level)
 
-  data.frame(
+  out <- data.frame(
     term = coef_names,
     conf.low = bounds$lo,
     conf.high = bounds$hi,
     row.names = NULL
   )
+  if (isTRUE(terms$numeric)) {
+    attr(out, "notes") <- .conley_uci_note
+  }
+  out
 }
+
+.conley_psd_message <- paste(
+  "The Conley covariance matrix is not positive semidefinite in this sample;",
+  "its negative eigenvalues were set to zero. Standard errors, UCI bounds and",
+  "LTZ intervals all use the repaired matrix. A Bartlett kernel or a different",
+  "cutoff may avoid the repair."
+)
+
+.conley_uci_note <- paste(
+  "UCI bounds were computed on a dense grid with the repaired Conley covariance",
+  "because the Conley score covariance is not positive semidefinite."
+)
 
 #' Local-to-Zero Inference for Plausibly Exogenous IV
 #'

@@ -47,3 +47,37 @@
     fe_df = fl
   )
 }
+
+# Fixed-effect parameters absorbed by demeaning --------------------------------
+# The count follows fixest's default (ssc(K.fixef = "nonnested", K.exact =
+# FALSE)): the levels of every fixed-effect dimension, minus one for each
+# dimension beyond the first. Under clustered errors a dimension nested in the
+# clusters (each of its levels inside one cluster) is not counted; when every
+# dimension is nested, one parameter remains, as in fixest.
+.fe_df_count <- function(fe_frame, vcov = "iid", cluster_id = NULL, rows = NULL) {
+  if (is.null(fe_frame) || !NCOL(fe_frame)) {
+    return(0)
+  }
+  fe_frame <- as.data.frame(fe_frame)
+  if (!is.null(rows)) {
+    fe_frame <- fe_frame[rows, , drop = FALSE]
+    if (!is.null(cluster_id)) {
+      cluster_id <- cluster_id[rows]
+    }
+  }
+  codes <- lapply(fe_frame, function(f) match(f, unique(f)))
+  sizes <- vapply(codes, function(f) as.numeric(max(f)), numeric(1))
+  count <- sum(sizes) - (length(sizes) - 1)
+  if (identical(vcov, "cluster") && !is.null(cluster_id)) {
+    g <- match(cluster_id, unique(cluster_id))
+    nested <- vapply(codes, function(f) {
+      pairs <- unique(cbind(f, g))
+      !anyDuplicated(pairs[, 1])
+    }, logical(1))
+    if (all(nested)) {
+      return(1)
+    }
+    count <- max(1, count - sum(sizes[nested] - 1))
+  }
+  count
+}

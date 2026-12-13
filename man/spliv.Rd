@@ -28,7 +28,9 @@ spliv(
 }
 \arguments{
 \item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
-appear on both sides, for example \code{y ~ x + w | z + w}.}
+appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
+a transformation such as \code{log(y)}; rows where it is not finite are dropped
+with a message.}
 
 \item{data}{Data frame.}
 
@@ -37,7 +39,9 @@ appear on both sides, for example \code{y ~ x + w | z + w}.}
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
 \item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}, or a \code{\link[=spliv_conley]{spliv_conley()}}
-specification for Conley spatial and serial standard errors.}
+specification for Conley spatial and serial standard errors. See
+"Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
+corrections.}
 
 \item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
 
@@ -112,6 +116,20 @@ fixed-effect or residualized IV designs.
 UCI is the union of conventional IV confidence intervals over the specified
 direct-effect bounds. LTZ propagates a local-to-zero prior mean and covariance
 for the direct effect into the IV estimate and uncertainty.
+
+\strong{Standard errors.} With \eqn{n} observations and \eqn{K} parameters,
+\code{"iid"} uses RSS/(n - K), \code{"hc1"} multiplies the robust covariance by
+n/(n - K), and \code{"cluster"} by G/(G - 1) (n - 1)/(n - K) with \eqn{G}
+clusters. \eqn{K} counts the coefficients and the fixed effects absorbed by
+demeaning, as fixest does by default: the levels of each fixed-effect
+dimension, less one for each dimension beyond the first. Under clustered
+errors a dimension nested in the clusters is not counted. spliv applies this
+rule to every dimension; fixest skips the check for other dimensions when the
+cluster variable is itself a fixed effect, so the two can differ in that
+case. Fixed-effect singletons are kept (fixest drops them by default); they
+leave the estimates unchanged and make HC1 and cluster standard errors
+marginally larger. Conley standard errors (see \code{\link[=spliv_conley]{spliv_conley()}}) have no
+small-sample correction. Critical values are normal.
 
 \code{spliv} implements patterned sensitivity analysis for exclusion violations in
 IV designs with fixed effects or other residualization steps. Researchers can

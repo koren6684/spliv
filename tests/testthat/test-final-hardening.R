@@ -2,8 +2,10 @@ test_that("baseline IV agrees with fixest across FE and covariance choices", {
   skip_if_not_installed("fixest")
   d <- make_synth_panel(n_gid = 30, n_t = 20, seed = 3101)
   f <- y ~ x + w1 + w2 | z + w1 + w2
+  # fixest's default small-sample correction: absorbed fixed effects count,
+  # except a dimension nested in the clusters.
   ssc <- fixest::ssc(
-    K.adj = TRUE, K.fixef = "none", G.adj = TRUE,
+    K.adj = TRUE, K.fixef = "nonnested", G.adj = TRUE,
     G.df = "min", t.df = "min"
   )
 

@@ -308,18 +308,19 @@ bpe_eval_subset <- function(design, data, max_na_share = 0.05) {
   vars_used <- .bpe_design_variables(design)
   x_names <- setdiff(colnames(parsed$X), "(Intercept)")
   z_names <- setdiff(colnames(parsed$Z), "(Intercept)")
-  y_name <- all.vars(parsed$main_formula)[1]
+  y_name <- all.vars(parsed$main_formula[[2L]])
 
   expr_text <- paste(deparse(design$subset), collapse = " ")
   lower_text <- tolower(expr_text)
   diagnostic_hit <- grepl("fitted|resid|residual|first_stage|f_stat|diagnostic|hatvalue|cooks", lower_text)
 
   warnings <- character(0)
-  if (y_name %in% vars_used) {
+  if (any(y_name %in% vars_used)) {
     warnings <- c(
       warnings,
       paste0(
-        "The BPE subset design references outcome variable `", y_name,
+        "The BPE subset design references outcome variable `",
+        paste(intersect(y_name, vars_used), collapse = "`, `"),
         "`. Confirmatory BPE subsets should not be defined using outcomes."
       )
     )
@@ -355,7 +356,7 @@ bpe_eval_subset <- function(design, data, max_na_share = 0.05) {
 
   list(
     variables_used = vars_used,
-    uses_outcome = y_name %in% vars_used,
+    uses_outcome = any(y_name %in% vars_used),
     uses_endogenous = uses_endogenous,
     uses_instrument = uses_instrument,
     diagnostic_hit = diagnostic_hit,

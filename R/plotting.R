@@ -8,6 +8,7 @@
       Z = fit$internals$Z,
       W = fit$internals$W,
       cluster_id = fit$internals$cluster_id,
+      df_fe = fit$internals$df_fe %||% 0,
       vcov = fit$vcov,
       scale_instrument = fit$scale_instrument %||% "residual_sd",
       residualized_instrument_sd = fit$residualized_instrument_sd %||%
@@ -33,6 +34,7 @@
     Z = parsed$Z,
     W = W,
     cluster_id = NULL,
+    df_fe = 0,
     vcov = "hc1",
     scale_instrument = "residual_sd",
     residualized_instrument_sd = .instrument_residual_sds(
@@ -183,6 +185,7 @@ sp_sensitivity_ltz_normal <- function(formula, data = NULL,
       level = level,
       vcov = vcov,
       cluster_id = inp$cluster_id,
+      df_fe = inp$df_fe,
       coef_names = inp$coef_names,
       inst_names = inp$inst_names
     )$table
@@ -283,6 +286,7 @@ sp_sensitivity_uci_support <- function(formula, data = NULL,
       level = level,
       vcov = vcov,
       cluster_id = inp$cluster_id,
+      df_fe = inp$df_fe,
       coef_names = inp$coef_names
     )
 
@@ -645,7 +649,8 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
     y = prepared$y, X = X, Z = Z, G = G,
     vcov = prepared$vcov,
     cluster_id = prepared$cluster_id,
-    prepared_design = prepared$iv_design
+    prepared_design = prepared$iv_design,
+    df_fe = prepared$df_fe %||% 0
   )
   .exact_tipping_points(terms, method = method, level = level, g1 = g1, Omega1 = Omega1,
                         coef_names = colnames(X))

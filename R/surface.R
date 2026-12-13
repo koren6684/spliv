@@ -100,7 +100,9 @@ spliv_sensitivity_surface <- function(formula,
   if (is.na(j)) {
     stop("`term` must be one of: ", paste(colnames(X), collapse = ", "))
   }
-  iv_design <- .prepare_iv_2sls_design(X = X, Z = Z, vcov = prepared$vcov, cluster_id = prepared$cluster_id)
+  iv_design <- prepared$iv_design %||%
+    .prepare_iv_2sls_design(X = X, Z = Z, vcov = prepared$vcov, cluster_id = prepared$cluster_id,
+                            df_fe = prepared$df_fe %||% 0)
   terms_for <- function(G) {
     .iv_sensitivity_terms(prepared$y, X, Z, G, vcov = prepared$vcov,
                           cluster_id = prepared$cluster_id, prepared_design = iv_design)
@@ -122,7 +124,7 @@ spliv_sensitivity_surface <- function(formula,
       tm <- terms_for(G)
       lo <- hi <- numeric(length(delta_grid))
       for (k in seq_along(delta_grid)) {
-        ev <- .iv_sensitivity_eval(tm, j, c(-delta_grid[k], delta_grid[k]))
+        ev <- .iv_sensitivity_eval(tm, j, .uci_box_points(tm, delta_grid[k]))
         lo[k] <- min(ev$estimate - zcrit * ev$se)
         hi[k] <- max(ev$estimate + zcrit * ev$se)
       }

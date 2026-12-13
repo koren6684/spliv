@@ -42,8 +42,13 @@
 #'   6371 km) or `"euclidean"`.
 #'
 #' @details No small-sample correction is applied. A Conley covariance matrix
-#'   need not be positive semidefinite in finite samples; when it is not, its
-#'   negative eigenvalues are set to zero.
+#'   need not be positive semidefinite in finite samples, especially with the
+#'   uniform kernel. When the coefficient covariance is not, its negative
+#'   eigenvalues are set to zero and [spliv()] warns. UCI bounds use the same
+#'   repair at every value of the direct effect, so UCI at `delta = 0` equals
+#'   LTZ at a zero prior; when the joint score covariance is not positive
+#'   semidefinite, the bounds are found on a dense grid rather than at the
+#'   corners of the violation range.
 #'
 #' @return An object of class `spliv_conley`, passed as `vcov`.
 #'
@@ -326,10 +331,19 @@ print.spliv_conley <- function(x, ...) {
 }
 
 # Set negative eigenvalues of a symmetric matrix to zero (Conley only)
+.psd_tolerance <- function(values) {
+  sqrt(.Machine$double.eps) * max(1, abs(values))
+}
+
+.psd_ok <- function(V) {
+  values <- eigen((V + t(V)) / 2, symmetric = TRUE, only.values = TRUE)$values
+  all(values >= -.psd_tolerance(values))
+}
+
 .psd_fix <- function(V) {
   V <- (V + t(V)) / 2
   e <- eigen(V, symmetric = TRUE)
-  if (all(e$values >= -sqrt(.Machine$double.eps) * max(1, abs(e$values)))) {
+  if (all(e$values >= -.psd_tolerance(e$values))) {
     return(V)
   }
   out <- e$vectors %*% (pmax(e$values, 0) * t(e$vectors))
