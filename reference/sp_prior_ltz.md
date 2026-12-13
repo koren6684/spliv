@@ -1,6 +1,7 @@
 # Build LTZ Prior Matrices for Chosen Instruments
 
-Build LTZ Prior Matrices for Chosen Instruments
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release.
+Use `spliv(method = "ltz", delta = ...)` instead.
 
 ## Usage
 
@@ -56,6 +57,7 @@ List with `mu`, `omega`, and instrument names.
 set.seed(9)
 d <- data.frame(y = rnorm(60), x = rnorm(60), z = rnorm(60))
 sp_prior_ltz(y ~ x | z, d, inst_vary = "z", sd = 0.1)
+#> Warning: `sp_prior_ltz()` is deprecated as of spliv 0.3.0 and will be removed in the next release. Use `spliv(method = "ltz", delta = ...)` or a `prior = list(mu = ..., Omega = ...)` instead.
 #> $mu
 #> [1] 0 0
 #> 

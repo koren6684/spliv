@@ -17,12 +17,23 @@
 - [`spliv_eval_pattern()`](https://koren6684.github.io/spliv/reference/spliv_eval_pattern.md)
   : Evaluate a Direct-Effect Pattern
 
-## Sensitivity paths and tipping points
+## Sensitivity paths, surfaces, and tipping points
 
 - [`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md)
   : Sensitivity Path over Delta Grid
 - [`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)
   : Extract Tipping-Point Delta from a Sensitivity Path
+- [`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md)
+  : Two-Dimensional Sensitivity Surface
+- [`plot(`*`<spliv_surface>`*`)`](https://koren6684.github.io/spliv/reference/plot.spliv_surface.md)
+  : Contour Plot of a Sensitivity Surface
+
+## Inference
+
+- [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
+  : Conley Spatial and Serial Covariance
+- [`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
+  : Randomization Inference by Shuffling the Instrument
 
 ## Confirmatory BPE
 

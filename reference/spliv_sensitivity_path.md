@@ -33,8 +33,10 @@ spliv_sensitivity_path(
 
 - method:
 
-  One of `"uci"` or `"ltz"`. `spliv_sensitivity_path()` intentionally
-  excludes confirmatory BPE.
+  One of `"uci"` or `"ltz"`. To trace the BPE transport assumption, pass
+  `bpe_design` (and optionally `violation_pattern`) through `...`;
+  `delta` then bounds how much larger the direct effect may be outside
+  the BPE subset than inside it.
 
 - delta_grid:
 
@@ -64,9 +66,15 @@ spliv_sensitivity_path(
 
 A data frame with class `c("spliv_sensitivity_path", "data.frame")`. The
 returned object includes path columns such as `delta`, `method`,
-`estimate`, `conf_low`, `conf_high`, `contains_zero`, and pattern
-metadata, plus attributes containing the original call, the supplied
-grid, and a tipping-point summary.
+`estimate`, `conf.low`, `conf.high`, `contains_zero`,
+`effective_weight`, and pattern metadata, plus attributes containing the
+original call, the supplied grid, grid and exact tipping points (see
+[`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)),
+and `residual_outcome_sd`, the standard deviation of the outcome after
+fixed effects and exogenous controls, for reporting `delta` as a share
+of the outcome's residual variation. The columns `conf_low` and
+`conf_high` duplicate `conf.low` and `conf.high` and will be removed in
+the next release.
 
 ## Examples
 
@@ -76,24 +84,29 @@ d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci",
   delta_grid = c(0, 0.1), vcov = "hc1")
 head(p)
-#>          term delta method  estimate    conf_low conf_high contains_zero
-#> 1 (Intercept)   0.0    uci  0.108665  -0.4663013 0.6836313          TRUE
-#> 2           x   0.0    uci -1.979595  -6.9028208 2.9436307          TRUE
-#> 3 (Intercept)   0.1    uci  0.108665  -0.6973215 1.0299906          TRUE
-#> 4           x   0.1    uci -1.979595 -10.4825196 4.4046121          TRUE
-#>            pattern_name pattern_type violation_pattern_used scale_instrument
-#> 1 Uniform direct effect      uniform                  FALSE      residual_sd
-#> 2 Uniform direct effect      uniform                  FALSE      residual_sd
-#> 3 Uniform direct effect      uniform                  FALSE      residual_sd
-#> 4 Uniform direct effect      uniform                  FALSE      residual_sd
-#>   nobs se theta_min theta_max baseline_estimate baseline_conf_low
-#> 1   80 NA       0.0       0.0          0.108665        -0.4663013
-#> 2   80 NA       0.0       0.0         -1.979595        -6.9028208
-#> 3   80 NA      -0.1       0.1          0.108665        -0.4663013
-#> 4   80 NA      -0.1       0.1         -1.979595        -6.9028208
-#>   baseline_conf_high crosses_baseline_sign significant_at_level error
-#> 1          0.6836313                  TRUE                FALSE  <NA>
-#> 2          2.9436307                  TRUE                FALSE  <NA>
-#> 3          0.6836313                  TRUE                FALSE  <NA>
-#> 4          2.9436307                  TRUE                FALSE  <NA>
+#>          term delta method  estimate    conf.low conf.high    conf_low
+#> 1 (Intercept)   0.0    uci  0.108665  -0.4663013 0.6836313  -0.4663013
+#> 2           x   0.0    uci -1.979595  -6.9028208 2.9436307  -6.9028208
+#> 3 (Intercept)   0.1    uci  0.108665  -0.6973215 1.0299906  -0.6973215
+#> 4           x   0.1    uci -1.979595 -10.4825196 4.4046121 -10.4825196
+#>   conf_high contains_zero          pattern_name pattern_type
+#> 1 0.6836313          TRUE Uniform direct effect      uniform
+#> 2 2.9436307          TRUE Uniform direct effect      uniform
+#> 3 1.0299906          TRUE Uniform direct effect      uniform
+#> 4 4.4046121          TRUE Uniform direct effect      uniform
+#>   violation_pattern_used effective_weight scale_instrument nobs se theta_min
+#> 1                  FALSE                1      residual_sd   80 NA       0.0
+#> 2                  FALSE                1      residual_sd   80 NA       0.0
+#> 3                  FALSE                1      residual_sd   80 NA      -0.1
+#> 4                  FALSE                1      residual_sd   80 NA      -0.1
+#>   theta_max baseline_estimate baseline_conf_low baseline_conf_high
+#> 1       0.0          0.108665        -0.4663013          0.6836313
+#> 2       0.0         -1.979595        -6.9028208          2.9436307
+#> 3       0.1          0.108665        -0.4663013          0.6836313
+#> 4       0.1         -1.979595        -6.9028208          2.9436307
+#>   crosses_baseline_sign significant_at_level error
+#> 1                  TRUE                FALSE  <NA>
+#> 2                  TRUE                FALSE  <NA>
+#> 3                  TRUE                FALSE  <NA>
+#> 4                  TRUE                FALSE  <NA>
 ```

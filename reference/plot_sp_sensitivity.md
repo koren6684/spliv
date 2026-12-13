@@ -1,6 +1,8 @@
 # Plot Patterned Sensitivity Output or a Fitted Object
 
-Plot Patterned Sensitivity Output or a Fitted Object
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release.
+Use [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on a fit or
+sensitivity path instead.
 
 ## Usage
 
@@ -50,4 +52,5 @@ set.seed(7)
 d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci", delta_grid = c(0, 0.1))
 plot_sp_sensitivity(p, term = "x")
+#> Warning: `plot_sp_sensitivity()` is deprecated as of spliv 0.3.0 and will be removed in the next release. Use `plot()` instead.
 ```

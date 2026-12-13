@@ -1,6 +1,9 @@
 # LTZ Sensitivity over Delta Grid
 
-LTZ Sensitivity over Delta Grid
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release.
+Use
+[`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md)
+with `method = "ltz"` instead.
 
 ## Usage
 
@@ -77,6 +80,7 @@ set.seed(10)
 d <- data.frame(y = rnorm(60), x = rnorm(60), z = rnorm(60))
 sp_sensitivity_ltz_normal(y ~ x | z, d, term = "x", inst_vary = "z",
   delta_grid = c(0, 0.1), scale_instrument = "none")
+#> Warning: `sp_sensitivity_ltz_normal()` is deprecated as of spliv 0.3.0 and will be removed in the next release. Use `spliv_sensitivity_path(method = "ltz")` instead.
 #>   delta estimate  conf.low conf.high             method
 #> 1   0.0 3.154325 -10.85246  17.16111 LTZ (Normal prior)
 #> 2   0.1 3.154325 -11.21696  17.52561 LTZ (Normal prior)

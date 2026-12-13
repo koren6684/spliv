@@ -34,7 +34,7 @@ d <- data.frame(exposure = seq(-1, 1, length.out = 5))
 p <- spliv_pattern("Exposure", ~ exposure,
   rationale = "Illustration of a monotone exposure pattern.")
 spliv_eval_pattern(p, d)
-#> [1] -1.0 -0.5  0.0  0.5  1.0
+#> [1] -1.6666667 -0.8333333  0.0000000  0.8333333  1.6666667
 #> attr(,"spliv_pattern_raw_summary")
 #> attr(,"spliv_pattern_raw_summary")$n
 #> [1] 5
@@ -59,13 +59,13 @@ spliv_eval_pattern(p, d)
 #> [1] 0
 #> 
 #> attr(,"spliv_pattern_summary")$sd
-#> [1] 0.7905694
+#> [1] 1.317616
 #> 
 #> attr(,"spliv_pattern_summary")$min
-#> [1] -1
+#> [1] -1.666667
 #> 
 #> attr(,"spliv_pattern_summary")$max
-#> [1] 1
+#> [1] 1.666667
 #> 
 #> attr(,"spliv_pattern_warnings")
 #> character(0)

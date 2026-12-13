@@ -14,7 +14,7 @@ spliv_pattern(
   rationale,
   variables_used = NULL,
   pattern_type = NULL,
-  normalize = c("max_abs", "sd", "none"),
+  normalize = c("mean_abs", "max_abs", "sd", "effective", "none"),
   center = FALSE,
   pre_specified = TRUE,
   notes = NULL
@@ -49,7 +49,36 @@ spliv_pattern(
 
 - normalize:
 
-  One of `"max_abs"` (default), `"sd"`, or `"none"`.
+  How the pattern is scaled before it multiplies the direct-effect
+  coefficient. One of:
+
+  - `"mean_abs"` (default): divide by the mean absolute value, so
+    `delta` is the average direct effect across the estimation sample.
+
+  - `"max_abs"`: divide by the largest absolute value, so `delta` is the
+    direct effect where the pattern peaks. This was the default before
+    spliv 0.3.0.
+
+  - `"sd"`: divide by the sample standard deviation.
+
+  - `"effective"`: rescale so the pattern's effective weight is 1, so
+    `delta` moves the estimate as much as a uniform direct effect of
+    `delta` would. Requires the model, so it is applied inside
+    [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md)
+    and
+    [`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md),
+    not by
+    [`spliv_eval_pattern()`](https://koren6684.github.io/spliv/reference/spliv_eval_pattern.md).
+
+  - `"none"`: use the supplied values as they are.
+
+  Fits report the pattern's effective weight: the instrument-variation-
+  weighted mean of the scaled pattern, \\w = \sum_i \tilde z_i^2 d_i /
+  \sum_i \tilde z_i^2\\, where \\\tilde z\\ is the instrument
+  residualized on fixed effects and controls. With one instrument, a
+  patterned direct effect of `delta` moves the treatment estimate as
+  much as a uniform direct effect of `w * delta`, so patterned and
+  uniform tipping points differ by roughly a factor of `1 / w`.
 
 - center:
 

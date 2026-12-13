@@ -1,6 +1,9 @@
 # UCI Sensitivity over Delta Grid
 
-UCI Sensitivity over Delta Grid
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release.
+Use
+[`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md)
+with `method = "uci"` instead.
 
 ## Usage
 
@@ -82,6 +85,7 @@ set.seed(11)
 d <- data.frame(y = rnorm(60), x = rnorm(60), z = rnorm(60))
 sp_sensitivity_uci_support(y ~ x | z, d, term = "x", inst_vary = "z",
   delta_grid = c(0, 0.1), grid = 5, scale_instrument = "none")
+#> Warning: `sp_sensitivity_uci_support()` is deprecated as of spliv 0.3.0 and will be removed in the next release. Use `spliv_sensitivity_path(method = "uci")` instead.
 #>   delta estimate conf.low conf.high             method
 #> 1   0.0       NA -3.09931  1.414995 UCI (Support only)
 #> 2   0.1       NA -5.23625  2.204471 UCI (Support only)

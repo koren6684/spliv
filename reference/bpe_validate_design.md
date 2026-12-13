@@ -1,7 +1,13 @@
 # Validate a Confirmatory BPE Design
 
-Runs the confirmatory BPE eligibility diagnostics for a pre-specified
-design without fitting the final SPLIV model.
+Runs the joint BPE diagnostics for a pre-specified design without
+fitting the final model: the first stage inside and outside the subset,
+the first-stage F statistic for their difference, an Anderson-Rubin
+interval for the treatment effect, the subset's first stage as a share
+of the full-sample first stage, the full-sample IV estimate, and the
+eligibility checks. See
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) for
+the joint BPE model.
 
 ## Usage
 
@@ -14,15 +20,12 @@ bpe_validate_design(
   fe_engine = c("fixest", "lfe"),
   vcov = c("iid", "hc1", "cluster"),
   cluster = NULL,
-  z_names = NULL,
-  bpe_min_n_S = 2000,
+  bpe_nuisance = c("by_subset", "shared"),
+  bpe_min_n_S = 200,
   bpe_min_clusters_S = 30,
   bpe_min_varZ_S = 1e-06,
-  bpe_equiv_margin,
-  bpe_equiv_level = 0.95,
-  bpe_transport = c("sampling", "conservative"),
-  bpe_transport_kappa = 0,
-  bpe_kappa = 1,
+  bpe_equiv_ratio = 0.2,
+  level = 0.95,
   scale_instrument = c("residual_sd", "none")
 )
 ```
@@ -31,7 +34,8 @@ bpe_validate_design(
 
 - formula:
 
-  IV formula `y ~ X | Z`.
+  IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
+  both sides, for example `y ~ x + w | z + w`.
 
 - data:
 
@@ -53,309 +57,72 @@ bpe_validate_design(
 
 - vcov:
 
-  One of `"iid"`, `"hc1"`, or `"cluster"`.
+  One of `"iid"`, `"hc1"`, or `"cluster"`, or a
+  [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
+  specification for Conley spatial and serial standard errors.
 
 - cluster:
 
-  Cluster ids or one-sided formula when `vcov = "cluster"`.
+  Cluster ids or one-sided formula, required when `vcov = "cluster"`.
 
-- z_names:
+- bpe_nuisance:
 
-  Optional instrument name for BPE. Confirmatory BPE currently supports
-  exactly one instrument.
+  `"by_subset"` (default) estimates fixed effects, controls, and the
+  intercept separately inside and outside the subset, as subset
+  regressions do; `"shared"` uses one set for the whole sample.
 
 - bpe_min_n_S:
 
-  Minimum subset size threshold.
+  Minimum number of observations required both in the subset and outside
+  it. Default `200`. This is a floor for estimating the subset-specific
+  terms; weak identification is handled by the Anderson-Rubin interval
+  rather than by a sample-size or F threshold.
 
 - bpe_min_clusters_S:
 
-  Minimum number of clusters required in the subset when clustered
-  covariance is used.
+  Minimum number of clusters required both in the subset and outside it
+  when `vcov = "cluster"`. Default `30`.
 
 - bpe_min_varZ_S:
 
-  Minimum residualized instrument variance required in the subset.
+  Minimum residual variance of the instrument required in each group.
+  Default `1e-6`.
 
-- bpe_equiv_margin:
+- bpe_equiv_ratio:
 
-  Researcher-specified equivalence margin. With
-  `scale_instrument = "residual_sd"`, this bounds the first-stage effect
-  in residual treatment standard deviations associated with a
-  one-residual-SD instrument shift. With `scale_instrument = "none"`, it
-  bounds the raw first-stage coefficient. Eligibility uses the
-  corresponding confidence interval, not the first-stage F-statistic.
+  Reporting threshold for the subset's first stage as a share of the
+  full-sample first stage. Reported in the diagnostics; it does not
+  determine eligibility, because the joint model does not require a zero
+  first stage in the subset. Default `0.2`.
 
-- bpe_equiv_level:
+- level:
 
-  Confidence level used for the first-stage equivalence interval.
-
-- bpe_transport:
-
-  One of `"sampling"` or `"conservative"`. Sampling uses the estimated
-  reduced-form sampling covariance. Conservative adds the documented
-  inflation controlled by `bpe_transport_kappa`.
-
-- bpe_transport_kappa:
-
-  Non-negative scalar controlling the conservative transport covariance
-  inflation.
-
-- bpe_kappa:
-
-  Positive scalar multiplier applied to the transported BPE covariance
-  before it is embedded into the LTZ prior.
+  Confidence level for the reported intervals.
 
 - scale_instrument:
 
-  One of `"residual_sd"` or `"none"`.
+  One of `"residual_sd"` (default) or `"none"`.
 
 ## Value
 
-An object of class `"spliv_bpe_validation"` containing design metadata,
-subset diagnostics, first-stage equivalence diagnostics, reduced- form
-direct-effect estimates, and covariance components for confirmatory BPE.
+An object of class `"spliv_bpe_validation"`.
 
 ## Examples
 
 ``` r
 set.seed(2)
-d <- data.frame(
-  y = rnorm(80), x = rnorm(80), z = rnorm(80),
-  inactive = rep(c(TRUE, FALSE), each = 40)
-)
+d <- data.frame(z = rnorm(400), inactive = rep(c(TRUE, FALSE), each = 200))
+d$x <- ifelse(d$inactive, 0, 1) * d$z + rnorm(400)
+d$y <- 0.5 * d$x + 0.2 * d$z + rnorm(400)
 design <- bpe_design("Inactive", ~ inactive,
   rationale = "The treatment channel is absent.",
   transportability_rationale = "The direct-effect mechanism applies to the target sample.")
-bpe_validate_design(y ~ x | z, d, design,
-  bpe_min_n_S = 20, bpe_equiv_margin = 1)
-#> $design_name
-#> [1] "Inactive"
-#> 
-#> $rationale
-#> [1] "The treatment channel is absent."
-#> 
-#> $subset_type
-#> NULL
-#> 
-#> $variables_used
-#> [1] "inactive"
-#> 
-#> $pre_specified
-#> [1] TRUE
-#> 
-#> $transportability_rationale
-#> [1] "The direct-effect mechanism applies to the target sample."
-#> 
-#> $transportability_rationale_passed
-#> [1] TRUE
-#> 
-#> $notes
-#> NULL
-#> 
-#> $n_S
-#> [1] 40
-#> 
-#> $share_S
-#> [1] 0.5
-#> 
-#> $G_S
-#> NULL
-#> 
-#> $varZ_S
-#>         z 
-#> 0.8737843 
-#> 
-#> $residualized_instrument_sd_S
-#>         z 
-#> 0.9347643 
-#> 
-#> $residualized_instrument_sd
-#>        z 
-#> 1.031161 
-#> 
-#> $residualized_treatment_sd_S
-#>        x 
-#> 1.150203 
-#> 
-#> $first_stage_coefficient
-#>         z 
-#> 0.2973111 
-#> 
-#> $raw_first_stage_coefficient
-#>         z 
-#> 0.2973111 
-#> 
-#> $first_stage_se
-#>         z 
-#> 0.1936949 
-#> 
-#> $first_stage_ci
-#>         lower     upper
-#> z -0.08232386 0.6769461
-#> 
-#> $raw_first_stage_ci
-#>         lower     upper
-#> z -0.08232386 0.6769461
-#> 
-#> $first_stage_f_statistic
-#>        z 
-#> 2.356058 
-#> 
-#> $first_stage_f_type
-#> [1] "conventional_ols_diagnostic"
-#> 
-#> $first_stage_effect_one_residual_sd_Z
-#>         z 
-#> 0.2779158 
-#> 
-#> $standardized_first_stage_effect
-#>         z 
-#> 0.2416232 
-#> 
-#> $standardized_first_stage_ci
-#>         lower     upper
-#> z -0.06690418 0.5501506
-#> 
-#> $equivalence_ci
-#>         lower     upper
-#> z -0.06690418 0.5501506
-#> 
-#> $equivalence_margin
-#> z 
-#> 1 
-#> 
-#> $equivalence_scale
-#> [1] "residual_treatment_sd_per_residual_instrument_sd"
-#> 
-#> $equivalence_level
-#> [1] 0.95
-#> 
-#> $equivalence_passed
-#> [1] TRUE
-#> 
-#> $eligibility_passed
-#> [1] TRUE
-#> 
-#> $eligibility_checks
-#> $eligibility_checks$pre_specified
-#> [1] TRUE
-#> 
-#> $eligibility_checks$rationale
-#> [1] TRUE
-#> 
-#> $eligibility_checks$transportability_rationale
-#> [1] TRUE
-#> 
-#> $eligibility_checks$minimum_n
-#> [1] TRUE
-#> 
-#> $eligibility_checks$minimum_clusters
-#> [1] TRUE
-#> 
-#> $eligibility_checks$residual_variation
-#> [1] TRUE
-#> 
-#> $eligibility_checks$equivalence
-#> [1] TRUE
-#> 
-#> 
-#> $reduced_form_direct_effect
-#>          z 
-#> -0.2241848 
-#> 
-#> $reduced_form_direct_effect_cov
-#>            z
-#> z 0.03586035
-#> 
-#> $reduced_form_sampling_cov
-#>            z
-#> z 0.03586035
-#> 
-#> $transport_covariance
-#>            z
-#> z 0.03586035
-#> 
-#> $transport_mode
-#> [1] "sampling"
-#> 
-#> $transport_uncertainty_inflation
-#> [1] 1
-#> 
-#> $transport_covariance_description
-#> [1] "estimated reduced-form sampling covariance"
-#> 
-#> $prior_mu_sub
-#>          z 
-#> -0.2241848 
-#> 
-#> $prior_Omega_sub
-#>            z
-#> z 0.03586035
-#> 
-#> $prior_mu_full
-#> (Intercept)           z 
-#>   0.0000000  -0.2241848 
-#> 
-#> $prior_Omega_full
-#>             (Intercept)          z
-#> (Intercept)           0 0.00000000
-#> z                     0 0.03586035
-#> 
-#> $subset_idx_full
-#>  [1]  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE
-#> [13]  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE
-#> [25]  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE
-#> [37]  TRUE  TRUE  TRUE  TRUE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE
-#> [49] FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE
-#> [61] FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE
-#> [73] FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE
-#> attr(,"bpe_warnings")
-#> character(0)
-#> attr(,"bpe_na_share")
-#> [1] 0
-#> 
-#> $design_audit
-#> $design_audit$variables_used
-#> [1] "inactive"
-#> 
-#> $design_audit$uses_outcome
-#> [1] FALSE
-#> 
-#> $design_audit$uses_endogenous
-#> character(0)
-#> 
-#> $design_audit$uses_instrument
-#> character(0)
-#> 
-#> $design_audit$diagnostic_hit
-#> [1] FALSE
-#> 
-#> $design_audit$warnings
-#> character(0)
-#> 
-#> $design_audit$expression
-#> [1] "~inactive"
-#> 
-#> $design_audit$instrument
-#> [1] "z"
-#> 
-#> 
-#> $warnings
-#> character(0)
-#> 
-#> $message
-#> [1] ""
-#> 
-#> $first_stage_target
-#> [1] "x"
-#> 
-#> $instrument
-#> [1] "z"
-#> 
-#> $scale_instrument
-#> [1] "residual_sd"
-#> 
-#> attr(,"class")
-#> [1] "spliv_bpe_validation"
+bpe_validate_design(y ~ x | z, d, design, vcov = "hc1", bpe_min_n_S = 100)
+#> BPE design: Inactive (nuisance: by_subset) 
+#>   observations in subset / outside: 200 / 200 
+#>   first stage in subset: 0.0517 [-0.08029, 0.1837] ; outside: 0.863 ; full sample: 0.429 
+#>   subset first stage as a share of the full-sample first stage: [-0.1871, 0.4282] 
+#>   first-stage F for the subset difference: 64.07 
+#>   Anderson-Rubin interval: [0.2972, 0.7613] 
+#>   BPE eligibility checks passed. 
 ```

@@ -98,6 +98,16 @@ to allow the possible direct effect to vary with an observed exposure.
 The package supports both bounded UCI and local-to-zero (LTZ)
 sensitivity.
 
+Every patterned fit reports the pattern’s effective weight: how much the
+pattern moves the estimate relative to a uniform direct effect of the
+same `delta`. With one instrument, a pattern with effective weight `w`
+is equivalent to a uniform direct effect of `w * delta`, so patterned
+tipping points are close to the uniform tipping point divided by `w`.
+Under the default `normalize = "mean_abs"`, `delta` is the average
+direct effect; under `normalize = "max_abs"`, it is the direct effect
+where the pattern peaks and `w` can be small; `normalize = "effective"`
+sets `w = 1`.
+
 ``` r
 
 pattern <- spliv_pattern(
@@ -106,7 +116,7 @@ pattern <- spliv_pattern(
   rationale = "The alternative channel is expected to be stronger at higher exposure.",
   variables_used = "exposure",
   pattern_type = "theory_defined",
-  normalize = "max_abs"
+  normalize = "mean_abs"
 )
 
 patterned_uci <- spliv(
@@ -136,8 +146,11 @@ patterned_ltz$estimates
 
 Sensitivity paths report how the estimated interval changes over a
 pre-specified range of direct-effect magnitudes. The tipping point is
-the first value on the supplied grid at which the interval includes
-zero.
+the smallest direct effect at which the interval includes zero.
+[`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)
+solves for it exactly; `type = "grid"` returns the first grid value
+instead. Divide by `attr(path, "residual_outcome_sd")` to report it as a
+share of the outcome’s residual standard deviation.
 
 ``` r
 
@@ -155,15 +168,96 @@ spliv_tipping_point(path)
 plot(path, term = "x")
 ```
 
+### Two-dimensional sensitivity surfaces
+
+[`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md)
+computes the interval over two sensitivity parameters at once. With UCI,
+the axes are `delta` and a parameter of a family of violation patterns,
+such as how sharply the direct effect rises with exposure or how far a
+spatial spillover reaches. With LTZ, the axes are the prior mean and SD
+of the direct effect.
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html) draws the
+interval bound nearest zero, with the exact frontier where the interval
+first includes zero, as a ggplot object when ggplot2 is installed.
+
+``` r
+
+steepness <- function(k) spliv_pattern(
+  ~ exposure^k,
+  name = "Exposure pattern",
+  rationale = "The alternative channel is stronger at higher exposure."
+)
+
+surface <- spliv_sensitivity_surface(
+  f, d,
+  method = "uci",
+  delta_grid = seq(0, 0.6, by = 0.02),
+  pattern = steepness,
+  pattern_values = c(0.5, 1, 2, 4),
+  pattern_label = "Exponent on exposure",
+  vcov = "hc1"
+)
+attr(surface, "frontier")
+plot(surface)
+```
+
+### Conley standard errors and randomization inference
+
+For spatial panels,
+[`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
+allows scores to be correlated across units within a distance cutoff in
+the same period and within a unit across periods (Conley 1999; Hsiang
+2010). It can be passed as `vcov` to
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md),
+[`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md),
+[`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md),
+and
+[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md),
+including BPE designs.
+
+[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
+tests the treatment effect by shuffling the instrument: whole years
+across all units (`scheme = "years"`), which keeps each year’s spatial
+pattern, or units’ instrument series across units (`scheme = "units"`),
+for instruments assigned to states or other clusters. `strata` keeps the
+shuffle within groups such as regions. The statistic is the studentized
+Anderson-Rubin statistic, so the test does not depend on instrument
+strength, and `delta` allows a bounded direct effect as in UCI.
+
+``` r
+
+set.seed(7)
+cells <- data.frame(id = 1:150, lat = runif(150, -5, 5), lon = runif(150, 30, 40))
+p <- merge(cells, data.frame(year = 2001:2010))
+shock <- rnorm(10)
+p$z <- shock[p$year - 2000] * (1 + 0.5 * cos(p$lat)) + rnorm(nrow(p), sd = 0.5)
+p$x <- 0.8 * p$z + rnorm(nrow(p))
+p$y <- 0.5 * p$x + rnorm(nrow(p))
+
+cv <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 2)
+spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)$estimates
+
+spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
+         vcov = cv, draws = 499, seed = 1)
+```
+
 ### Confirmatory BPE
 
-Confirmatory Beyond Plausibly Exogenous (BPE) analysis begins with a
-pre-specified, outcome-independent instrument-inactive subset and an
-explicit transportability rationale. The package validates the proposed
-design and estimates the BPE model only when the eligibility diagnostics
-pass. The default `sampling` transport carries the estimated
-reduced-form sampling covariance; `conservative` adds a pre-specified
-covariance inflation.
+A Beyond Plausibly Exogenous (BPE) design uses a pre-specified,
+outcome-independent subset where theory says the instrument should not
+move the treatment.
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) fits
+it as one model: the instrument enters the outcome equation as a
+control, its interaction with membership outside the subset is the
+excluded instrument, and the treatment effect is identified by the
+difference between the subset’s first stage and the rest of the
+sample’s. The subset’s first stage does not have to be zero. The
+identifying assumption is transport: the instrument’s direct effect is
+the same inside and outside the subset. When the subset’s first stage is
+not zero, it also assumes the treatment effect is the same inside and
+outside the subset. By default, fixed effects, controls, and the
+intercept are estimated separately inside and outside the subset
+(`bpe_nuisance = "by_subset"`).
 
 ``` r
 
@@ -174,40 +268,36 @@ design <- bpe_design(
   variables_used = "inactive",
   subset_type = "theory_defined",
   pre_specified = TRUE,
-  transportability_rationale = "The subset direct effect is informative for the target sample."
+  transportability_rationale = "The instrument's direct effect is the same in both subsets."
 )
 
-# This illustrative margin allows a first-stage effect of 0.25 residual
-# treatment SD per one-residual-SD instrument shift. In substantive work,
-# pre-specify the margin; do not tune it to make BPE pass.
-bpe_margin <- 0.25
+# The example data have 120 observations per subset; the default floor is 200.
+bpe_fit <- spliv(f, d, method = "bpe", bpe_design = design, vcov = "hc1",
+                 bpe_min_n_S = 100)
+bpe_fit
+```
 
-validation <- bpe_validate_design(
-  f,
-  d,
-  design = design,
-  vcov = "hc1",
-  bpe_min_n_S = 40,
-  bpe_equiv_margin = bpe_margin
-)
+The printed fit reports the first stage inside and outside the subset,
+the F statistic for their difference, and an Anderson-Rubin interval for
+the treatment effect that stays valid when the difference is weak (it
+can be unbounded). Eligibility depends on the design record, subset
+sizes, cluster counts, and residual instrument variation, not on the F
+statistic.
+[`bpe_validate_design()`](https://koren6684.github.io/spliv/reference/bpe_validate_design.md)
+returns the same diagnostics without the final fit.
 
-validation[c(
-  "n_S",
-  "equivalence_passed",
-  "eligibility_passed"
-)]
+To bound violations of transport, pass the design to UCI or LTZ. `delta`
+then bounds how much larger the direct effect may be outside the subset
+than inside it, per residual SD of the instrument; a `violation_pattern`
+shapes that difference and is normalized among units outside the subset.
+Paths and tipping points work the same way:
 
-bpe_fit <- spliv(
-  f,
-  d,
-  method = "bpe",
-  bpe_design = design,
-  vcov = "hc1",
-  bpe_min_n_S = 40,
-  bpe_equiv_margin = bpe_margin
-)
+``` r
 
-bpe_fit$estimates
+transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
+                                    delta_grid = seq(0, 0.5, by = 0.05),
+                                    vcov = "hc1", bpe_min_n_S = 100)
+spliv_tipping_point(transport)
 ```
 
 [`bpe_explore_subsets()`](https://koren6684.github.io/spliv/reference/bpe_explore_subsets.md)
@@ -249,12 +339,23 @@ canonical workflow shown above.
 - [`spliv_eval_pattern()`](https://koren6684.github.io/spliv/reference/spliv_eval_pattern.md)
   : Evaluate a Direct-Effect Pattern
 
-## Sensitivity paths and tipping points
+## Sensitivity paths, surfaces, and tipping points
 
 - [`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md)
   : Sensitivity Path over Delta Grid
 - [`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)
   : Extract Tipping-Point Delta from a Sensitivity Path
+- [`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md)
+  : Two-Dimensional Sensitivity Surface
+- [`plot(`*`<spliv_surface>`*`)`](https://koren6684.github.io/spliv/reference/plot.spliv_surface.md)
+  : Contour Plot of a Sensitivity Surface
+
+## Inference
+
+- [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
+  : Conley Spatial and Serial Covariance
+- [`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
+  : Randomization Inference by Shuffling the Instrument
 
 ## Confirmatory BPE
 
