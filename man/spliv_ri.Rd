@@ -2,13 +2,15 @@
 % Please edit documentation in R/ri.R
 \name{spliv_ri}
 \alias{spliv_ri}
-\title{Randomization Inference by Shuffling Years of the Instrument}
+\title{Randomization Inference by Shuffling the Instrument}
 \usage{
 spliv_ri(
   formula,
   data,
   unit,
-  time,
+  time = NULL,
+  scheme = c("years", "units"),
+  strata = NULL,
   fe = NULL,
   fe_engine = c("fixest", "lfe"),
   vcov = c("hc1", "iid", "cluster"),
@@ -30,8 +32,20 @@ appear on both sides, for example \code{y ~ x + w | z + w}.}
 
 \item{data}{Data frame.}
 
-\item{unit, time}{Unit and period identifiers, as one-sided formulas or
-column names. Years are shuffled across all units at once.}
+\item{unit}{Identifier of the unit that receives the instrument (a cell,
+district, or state), as a one-sided formula or column name. Several rows
+may share a unit and period, for example survey respondents in a state,
+if the instrument is the same for all of them.}
+
+\item{time}{Period identifier, as a one-sided formula or column name.
+Required for \code{scheme = "years"}; optional for \code{scheme = "units"}.}
+
+\item{scheme}{\code{"years"} to shuffle periods across all units at once, or
+\code{"units"} to shuffle units' instrument series.}
+
+\item{strata}{Optional one-sided formula or column name. The permutation
+only exchanges periods (or units) in the same stratum, so \code{strata} must
+be constant within each period (or unit).}
 
 \item{fe}{Optional one-sided formula of fixed effects.}
 
@@ -42,9 +56,9 @@ specification for Conley spatial and serial standard errors.}
 
 \item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
 
-\item{draws}{Number of random permutations of years. If the number of
-distinct permutations is no larger than \code{draws}, all are used and the test
-is exact.}
+\item{draws}{Number of random permutations. If the number of distinct
+permutations is no larger than \code{draws}, all are used and the test is
+exact.}
 
 \item{beta0}{Null value reported as \code{p_value}. Default \code{0}.}
 
@@ -77,12 +91,16 @@ randomization-inference set as a data frame of intervals, the p-value
 curve over \code{beta_grid}, and the draws' statistics at \code{beta0}.
 }
 \description{
-Tests the treatment effect by re-assigning whole years of the instrument
-across all units: the instrument observed in year \eqn{t} is replaced by the
-instrument the same unit received in year \eqn{\pi(t)}, for a random
-permutation \eqn{\pi} of years. Each draw keeps the spatial pattern of every
-year's shock, which suits weather and other shocks that are spatially
-correlated but exchangeable across years.
+Tests the treatment effect by re-assigning the instrument under one of two
+schemes. With \code{scheme = "years"}, the instrument a unit received in period
+\eqn{t} is replaced by the value the same unit received in period
+\eqn{\pi(t)}, for a random permutation \eqn{\pi} of periods; whole periods
+move together, which keeps each period's spatial pattern and suits weather
+and other common shocks. With \code{scheme = "units"}, each unit's instrument
+series is replaced by that of unit \eqn{\pi(i)}, which suits instruments
+assigned to states, districts, or other clusters. \code{strata} restricts the
+permutation to groups of periods or units within which assignment is
+exchangeable, such as regions.
 }
 \details{
 The statistic is the studentized Anderson-Rubin statistic for
@@ -93,8 +111,8 @@ instrument bounded as in \code{\link[=spliv]{spliv()}} with \code{method = "uci"
 \eqn{\beta_0} is rejected only if it is rejected for every direct effect in
 the bound.
 
-Observations whose unit has no instrument value in the shuffled
-year are dropped from that draw. When the instrument is a column of
+Rows whose unit has no instrument value in the period it is
+assigned are dropped from that draw. When the instrument is a column of
 \code{data}, values from rows outside the estimation sample are used before
 dropping. The randomization-inference set is computed on \code{beta_grid}; an
 interval that reaches the edge of the grid is reported as open on that
@@ -108,7 +126,15 @@ shock <- rnorm(years)
 d$z <- shock[d$year] + rnorm(nrow(d), sd = 0.5)
 d$x <- d$z + rnorm(nrow(d))
 d$y <- 0.5 * d$x + rnorm(nrow(d))
-ri <- spliv_ri(y ~ x | z, d, fe = ~ id, unit = ~ id, time = ~ year,
-               draws = 199, seed = 2)
-ri
+spliv_ri(y ~ x | z, d, fe = ~ id, unit = ~ id, time = ~ year,
+         draws = 199, seed = 2)
+
+# An instrument assigned to states, shuffled across states within regions
+st <- data.frame(state = 1:30, region = rep(1:5, each = 6), z = rnorm(30))
+p <- st[rep(1:30, each = 20), ]
+p$x <- p$z + rnorm(nrow(p))
+p$y <- 0.5 * p$x + rnorm(nrow(p))
+spliv_ri(y ~ x + factor(region) | z + factor(region), p, unit = ~ state,
+         scheme = "units", strata = ~ region, vcov = "cluster",
+         cluster = ~ state, draws = 199, seed = 3)
 }

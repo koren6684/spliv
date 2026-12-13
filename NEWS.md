@@ -66,12 +66,17 @@
   surfaces, BPE, and `spliv_ri()`. Results match a direct computation exactly
   and fixest's `vcov_conley()` to within 1-2 percent in cross sections, the
   difference coming from fixest's spherical distance approximation.
-- `spliv_ri()` runs randomization inference by shuffling whole years of the
-  instrument across all units, which keeps each year's spatial pattern. It
-  inverts the studentized Anderson-Rubin statistic over a grid of treatment
-  effects, allows a bounded direct effect through `delta` (and a
-  `violation_pattern`), uses every permutation when there are few years, and
-  drops observations whose shuffled year has no instrument value.
+- `spliv_ri()` runs randomization inference by shuffling the instrument.
+  `scheme = "years"` shuffles whole periods across all units, which keeps each
+  period's spatial pattern; `scheme = "units"` gives each unit another unit's
+  instrument series, for instruments assigned to states, districts, or other
+  clusters. `strata` restricts either permutation to groups, such as regions,
+  within which assignment is exchangeable. Several rows may share a unit and
+  period (for example survey respondents in a state). The test inverts the
+  studentized Anderson-Rubin statistic over a grid of treatment effects,
+  allows a bounded direct effect through `delta` (and a `violation_pattern`),
+  uses every permutation when there are few, and drops rows without an
+  instrument value in their assigned period.
 - `spliv_sensitivity_surface()` computes intervals over two sensitivity
   parameters: `delta` against a parameter of a family of violation patterns
   (UCI), or prior mean against prior SD (LTZ). `plot()` draws the interval

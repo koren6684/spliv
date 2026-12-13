@@ -176,11 +176,13 @@ periods (Conley 1999; Hsiang 2010). It can be passed as `vcov` to `spliv()`,
 `spliv_sensitivity_path()`, `spliv_sensitivity_surface()`, and
 `spliv_ri()`, including BPE designs.
 
-`spliv_ri()` tests the treatment effect by shuffling whole years of the
-instrument across all units, which keeps each year's spatial pattern. The
-statistic is the studentized Anderson-Rubin statistic, so the test does not
-depend on instrument strength, and `delta` allows a bounded direct effect as in
-UCI.
+`spliv_ri()` tests the treatment effect by shuffling the instrument: whole
+years across all units (`scheme = "years"`), which keeps each year's spatial
+pattern, or units' instrument series across units (`scheme = "units"`), for
+instruments assigned to states or other clusters. `strata` keeps the shuffle
+within groups such as regions. The statistic is the studentized Anderson-Rubin
+statistic, so the test does not depend on instrument strength, and `delta`
+allows a bounded direct effect as in UCI.
 
 ```r
 set.seed(7)

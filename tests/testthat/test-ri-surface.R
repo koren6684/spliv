@@ -127,3 +127,71 @@ test_that("surface plots return ggplot objects or draw with base graphics", {
   expect_error(spliv_sensitivity_surface(y ~ x | z, d, method = "uci"), "need `pattern`")
   expect_error(spliv_sensitivity_surface(y ~ x | z, d, method = "ltz"), "need `mean_grid`")
 })
+
+# ---- Shuffling units within strata ---------------------------------------------
+make_state_survey <- function(states = 24, per_state = 40, seed = 1) {
+  set.seed(seed)
+  st <- data.frame(state = seq_len(states), region = rep(1:4, length.out = states),
+                   z = rnorm(states))
+  st$z <- st$z + 0.5 * st$region
+  d <- st[rep(seq_len(states), each = per_state), ]
+  d$year <- rep(c(2004, 2008), length.out = nrow(d))
+  d$u <- rnorm(nrow(d)) + rnorm(states)[d$state]
+  d$x <- 0.6 * d$z + 0.5 * d$u + rnorm(nrow(d))
+  d$y <- 0.3 * d$x + d$u + rnorm(nrow(d))
+  d
+}
+
+test_that("shuffling units matches a direct permutation computation", {
+  d <- make_state_survey()
+  f <- y ~ x + factor(year) + factor(region) | z + factor(year) + factor(region)
+  ri <- spliv_ri(f, d, unit = ~ state, scheme = "units", strata = ~ region,
+                 vcov = "cluster", cluster = ~ state, draws = 99, seed = 4, beta0 = 0.1)
+
+  # Same permutations, drawn within regions
+  set.seed(4)
+  groups <- split(seq_len(24), rep(1:4, length.out = 24))
+  perms <- t(replicate(99, {
+    p <- seq_len(24)
+    for (g in groups) p[g] <- g[sample.int(length(g))]
+    p
+  }))
+  z_state <- tapply(d$z, d$state, unique)
+  stat <- function(zp) {
+    d$zp <- zp
+    d$ys <- d$y - 0.1 * d$x
+    m <- fixest::feols(ys ~ zp + factor(year) + factor(region), d, cluster = ~ state)
+    unname((coef(m)["zp"] / fixest::se(m)["zp"])^2)
+  }
+  T0 <- stat(d$z)
+  Tb <- apply(perms, 1, function(p) stat(z_state[p][d$state]))
+  expect_equal(ri$observed_stat, T0, tolerance = 1e-8)
+  expect_equal(ri$p_value, (1 + sum(Tb >= T0 - 1e-10)) / 100)
+  expect_output(print(ri), "within 4 strata of region")
+})
+
+test_that("unit permutations stay within strata and enumerate when few", {
+  perms <- .ri_permutations(c(1, 1, 1, 2, 2, 2), draws = 999)
+  expect_true(attr(perms, "exact"))
+  expect_equal(nrow(perms), 36)
+  expect_true(all(perms[, 1:3] <= 3) && all(perms[, 4:6] >= 4))
+  expect_equal(nrow(unique(perms)), 36)
+
+  set.seed(1)
+  rand <- .ri_permutations(rep(1:3, each = 10), draws = 50)
+  expect_false(attr(rand, "exact"))
+  expect_true(all(apply(rand, 1, function(p) all(ceiling(p / 10) == rep(1:3, each = 10)))))
+})
+
+test_that("unit shuffling checks the instrument and strata", {
+  d <- make_state_survey(seed = 2)
+  d2 <- d
+  d2$z[1] <- d2$z[1] + 1
+  expect_error(spliv_ri(y ~ x | z, d2, unit = ~ state, scheme = "units", draws = 49),
+               "varies within some unit-period cells")
+  d3 <- d
+  d3$region[1] <- d3$region[1] + 1
+  expect_error(spliv_ri(y ~ x | z, d3, unit = ~ state, scheme = "units", strata = ~ region, draws = 49),
+               "constant within each unit")
+  expect_error(spliv_ri(y ~ x | z, d, unit = ~ state, scheme = "years", draws = 49), "needs `time`")
+})
