@@ -30,7 +30,7 @@ plotting method; ignored for fitted objects and ordinary data frames.}
 Invisibly returns the plotted input.
 }
 \description{
-Plot Patterned Sensitivity Output or a Fitted Object
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use \code{plot()} on a fit or sensitivity path instead.
 }
 \examples{
 set.seed(7)

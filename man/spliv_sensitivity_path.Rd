@@ -19,8 +19,10 @@ spliv_sensitivity_path(
 
 \item{data}{Data frame.}
 
-\item{method}{One of \code{"uci"} or \code{"ltz"}. \code{spliv_sensitivity_path()}
-intentionally excludes confirmatory BPE.}
+\item{method}{One of \code{"uci"} or \code{"ltz"}. To trace the BPE transport
+assumption, pass \code{bpe_design} (and optionally \code{violation_pattern}) through
+\code{...}; \code{delta} then bounds how much larger the direct effect may be outside
+the BPE subset than inside it.}
 
 \item{delta_grid}{Non-negative sensitivity grid. For UCI, each value \code{d}
 implies theta bounds \verb{[-d, +d]}.}
@@ -38,9 +40,14 @@ returned \code{error} column.}
 \value{
 A data frame with class \code{c("spliv_sensitivity_path", "data.frame")}.
 The returned object includes path columns such as \code{delta}, \code{method},
-\code{estimate}, \code{conf_low}, \code{conf_high}, \code{contains_zero}, and pattern metadata,
-plus attributes containing the original call, the supplied grid, and a
-tipping-point summary.
+\code{estimate}, \code{conf.low}, \code{conf.high}, \code{contains_zero},
+\code{effective_weight}, and pattern metadata, plus attributes containing the
+original call, the supplied grid, grid and exact tipping points (see
+\code{\link[=spliv_tipping_point]{spliv_tipping_point()}}), and \code{residual_outcome_sd}, the standard
+deviation of the outcome after fixed effects and exogenous controls, for
+reporting \code{delta} as a share of the outcome's residual variation. The
+columns \code{conf_low} and \code{conf_high} duplicate \code{conf.low} and \code{conf.high}
+and will be removed in the next release.
 }
 \description{
 Runs \code{spliv()} repeatedly over a user-supplied \code{delta_grid} and returns a

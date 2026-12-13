@@ -1,6 +1,7 @@
 approved <- sort(c(
   "spliv", "spliv_pattern", "spliv_eval_pattern",
   "spliv_sensitivity_path", "spliv_tipping_point",
+  "spliv_sensitivity_surface", "spliv_conley", "spliv_ri",
   "bpe_design", "bpe_eval_subset", "bpe_validate_design",
   "bpe_explore_subsets", "sp_ltz", "sp_uci", "sp_prior_ltz",
   "sp_sensitivity_ltz_normal",
@@ -17,7 +18,7 @@ removed <- c(
   "embed_prior_into_full_Z", "iv_inst_names"
 )
 
-stopifnot(as.character(packageVersion("spliv")) == "0.2.0")
+stopifnot(as.character(packageVersion("spliv")) == "0.3.0")
 stopifnot(identical(sort(getNamespaceExports("spliv")), approved))
 stopifnot(!any(vapply(removed, exists, logical(1), envir = asNamespace("spliv"), inherits = FALSE)))
 
@@ -60,30 +61,40 @@ valid_design <- spliv::bpe_design(
   rationale = "The treatment channel is absent in this pre-specified subset.",
   transportability_rationale = "The direct-effect mechanism is assumed to apply to the target sample."
 )
-validation <- spliv::bpe_validate_design(
-  f, d, valid_design, bpe_min_n_S = 1000, bpe_equiv_margin = 0.25
-)
+validation <- spliv::bpe_validate_design(f, d, valid_design, bpe_min_n_S = 1000)
 stopifnot(isTRUE(validation$eligibility_passed))
-bpe_fit <- spliv::spliv(
-  f, d, method = "bpe", bpe_design = valid_design,
-  bpe_min_n_S = 1000, bpe_equiv_margin = 0.25
-)
+bpe_fit <- spliv::spliv(f, d, method = "bpe", bpe_design = valid_design, bpe_min_n_S = 1000)
 stopifnot(inherits(bpe_fit, "spliv_fit"), all(is.finite(bpe_fit$estimates$conf.low)))
 
 invalid_design <- spliv::bpe_design(
   "Missing transport rationale", ~ inactive,
   rationale = "The treatment channel is absent in this pre-specified subset."
 )
-invalid <- spliv::bpe_validate_design(
-  f, d, invalid_design, bpe_min_n_S = 1000, bpe_equiv_margin = 0.25
-)
+invalid <- spliv::bpe_validate_design(f, d, invalid_design, bpe_min_n_S = 1000)
 stopifnot(!isTRUE(invalid$eligibility_passed))
 withheld <- spliv::spliv(
   f, d, method = "bpe", bpe_design = invalid_design,
-  bpe_min_n_S = 1000, bpe_equiv_margin = 0.25,
-  bpe_not_applicable = "na"
+  bpe_min_n_S = 1000, bpe_not_applicable = "na"
 )
 stopifnot(all(is.na(withheld$estimates$estimate)))
+
+# Conley SEs, randomization inference, and a sensitivity surface on a panel
+set.seed(9002)
+cells <- data.frame(id = 1:60, lat = runif(60, -5, 5), lon = runif(60, 30, 40))
+p <- merge(cells, data.frame(year = 2001:2006))
+shock <- rnorm(6)
+p$z <- shock[p$year - 2000] * (1 + 0.5 * cos(p$lat)) + rnorm(nrow(p), sd = 0.5)
+p$x <- 0.8 * p$z + rnorm(nrow(p))
+p$y <- 0.5 * p$x + rnorm(nrow(p))
+cv <- spliv::spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 1)
+conley_fit <- spliv::spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)
+stopifnot(all(is.finite(conley_fit$estimates$std.error)))
+ri <- spliv::spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
+                      vcov = "hc1", draws = 99, seed = 1)
+stopifnot(inherits(ri, "spliv_ri"), is.finite(ri$p_value))
+surface <- spliv::spliv_sensitivity_surface(y ~ x | z, p, method = "ltz", fe = ~ id + year,
+                                            delta_grid = c(0, 0.1), mean_grid = c(-0.1, 0.1))
+stopifnot(inherits(surface, "spliv_surface"), nrow(surface) == 4)
 
 cat("clean-room package test: PASS\n")
 cat("version:", as.character(packageVersion("spliv")), "\n")

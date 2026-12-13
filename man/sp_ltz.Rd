@@ -33,6 +33,9 @@ sp_ltz(
 Data frame with adjusted estimates and confidence intervals.
 }
 \description{
+Deprecated in spliv 0.3.0 and scheduled for removal in the next release. Use \code{spliv(method = "ltz", prior = ...)} instead.
+}
+\details{
 Formula-level wrapper over the matrix core LTZ implementation.
 }
 \examples{

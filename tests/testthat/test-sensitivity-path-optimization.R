@@ -188,7 +188,8 @@ test_that("short and long grids preserve values, metadata, and tipping points", 
     optimized <- do.call(spliv_sensitivity_path, args)
     reference <- do.call(reference_sensitivity_path, args)
     expect_sensitivity_paths_equivalent(optimized, reference, tolerance = 1e-10)
-    expect_equal(spliv_tipping_point(optimized), spliv_tipping_point(reference),
+    expect_equal(spliv_tipping_point(optimized, type = "grid"),
+      suppressWarnings(spliv_tipping_point(reference, type = "grid")),
       tolerance = 1e-10)
     expect_identical(attr(optimized, "delta_grid"), as.numeric(delta_grid))
     expect_identical(attr(optimized, "method"), "uci")

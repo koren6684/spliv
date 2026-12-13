@@ -1,13 +1,15 @@
 Package: spliv
 Type: Package
 Title: Patterned Sensitivity Analysis for IV with Fixed Effects
-Version: 0.2.1
+Version: 0.3.0
 Authors@R: person(given = "Ore", family = "Koren", role = c("aut", "cre"), email = "okoren@iu.edu")
 Description: Patterned sensitivity analysis for instrumental-variables designs
     with fixed effects or other residualization steps. The package provides
     uniform Conley-style sensitivity as a baseline, researcher-specified
-    direct-effect patterns, sensitivity paths and tipping points, and optional
-    confirmatory Beyond Plausibly Exogenous diagnostics.
+    direct-effect patterns, sensitivity paths, surfaces, and exact tipping
+    points, confirmatory Beyond Plausibly Exogenous estimation with
+    transport sensitivity, Conley spatial and serial standard errors, and
+    randomization inference by shuffling years of the instrument.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.1)

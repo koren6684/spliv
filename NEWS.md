@@ -1,3 +1,130 @@
+# spliv 0.3.0
+
+## Changes in results
+
+- `spliv_pattern()` now defaults to `normalize = "mean_abs"`, so `delta` is the
+  average direct effect across the estimation sample. The previous default,
+  `"max_abs"`, made `delta` the direct effect where the pattern peaks, which
+  understates how small the average violation is for skewed patterns. Set
+  `normalize = "max_abs"` to reproduce results from earlier versions.
+- Patterned direct effects now multiply the instrument residualized on fixed
+  effects and controls, the same residualization behind
+  `scale_instrument = "residual_sd"`. Results no longer depend on the
+  instrument's location. Models with fixed effects and no other controls give
+  the same results as before. Patterned results in models with controls
+  change; for the treatment coefficient, a uniform pattern still reproduces the
+  default analysis exactly.
+- `spliv_tipping_point()` now returns the exact tipping point by default,
+  solved from the baseline fit, rather than the first grid value whose interval
+  includes zero. Use `type = "grid"` for the previous behavior.
+
+## Confirmatory BPE rebuilt
+
+- `method = "bpe"` now fits a joint model. The instrument enters the outcome
+  equation as a control, its interaction with membership outside the subset is
+  the excluded instrument, and the treatment effect is identified by the
+  difference between the subset's first stage and the rest of the sample's.
+  The previous estimator subtracted the subset's reduced form from the
+  full-sample reduced form. The subset's reduced form estimates the direct
+  effect plus the treatment effect times the subset's first stage, so any
+  first stage in the subset was counted as a direct effect, and the
+  equivalence check allowed a subset first stage large enough to absorb much
+  of the treatment effect. The joint model does not need a zero first stage in
+  the subset; when the subset's first stage is zero, both estimators target
+  the same parameter.
+- The identifying assumption is transport: the instrument's direct effect is
+  the same inside and outside the subset. `spliv(method = "uci")` and
+  `spliv(method = "ltz")` with a `bpe_design` bound violations of it: `delta`
+  bounds how much larger the direct effect may be outside the subset than
+  inside it, per residual SD of the instrument. A `violation_pattern` shapes
+  that difference and is normalized among units outside the subset.
+  `spliv_sensitivity_path()` and `spliv_tipping_point()` accept `bpe_design`
+  in the same way.
+- New `bpe_nuisance` argument. The default, `"by_subset"`, estimates fixed
+  effects, controls, and the intercept separately inside and outside the
+  subset; `"shared"` uses one set for the whole sample.
+- Diagnostics report the first stage inside and outside the subset, the F
+  statistic for their difference, and an Anderson-Rubin interval for the
+  treatment effect that stays valid when the difference is weak and can be
+  unbounded. Eligibility does not depend on the F statistic. The subset's
+  first stage as a share of the full-sample first stage is reported against
+  `bpe_equiv_ratio` but does not determine eligibility.
+- `bpe_validate_design()` returns these diagnostics (class
+  `spliv_bpe_validation`, with a `print()` method), and `print()` on a BPE fit
+  shows them.
+- The default `bpe_min_n_S` is now 200 observations in the subset and outside
+  it (was 2000), a floor for estimating the subset-specific terms.
+- Removed arguments: `bpe_kappa`, `bpe_equiv_margin`, `bpe_equiv_level`,
+  `bpe_transport`, and `bpe_transport_kappa`.
+
+## New features
+
+- `spliv_conley()` specifies Conley standard errors: spatial correlation
+  within a distance cutoff in the same period (uniform or Bartlett kernel,
+  great-circle or Euclidean distance) and serial correlation within a unit up
+  to a lag (Bartlett weights). Pass it as `vcov` to `spliv()`, paths,
+  surfaces, BPE, and `spliv_ri()`. Results match a direct computation exactly
+  and fixest's `vcov_conley()` to within 1-2 percent in cross sections, the
+  difference coming from fixest's spherical distance approximation.
+- `spliv_ri()` runs randomization inference by shuffling the instrument.
+  `scheme = "years"` shuffles whole periods across all units, which keeps each
+  period's spatial pattern; `scheme = "units"` gives each unit another unit's
+  instrument series, for instruments assigned to states, districts, or other
+  clusters. `strata` restricts either permutation to groups, such as regions,
+  within which assignment is exchangeable. Several rows may share a unit and
+  period (for example survey respondents in a state). The test inverts the
+  studentized Anderson-Rubin statistic over a grid of treatment effects,
+  allows a bounded direct effect through `delta` (and a `violation_pattern`),
+  uses every permutation when there are few, and drops rows without an
+  instrument value in their assigned period.
+- `spliv_sensitivity_surface()` computes intervals over two sensitivity
+  parameters: `delta` against a parameter of a family of violation patterns
+  (UCI), or prior mean against prior SD (LTZ). `plot()` draws the interval
+  bound nearest zero with the exact zero frontier, as a ggplot object when
+  ggplot2 is installed and with base graphics otherwise.
+- Pattern formulas now look up names that are not columns of `data` in the
+  environment where the formula was written, as `model.frame()` does, so
+  patterns can be built inside functions.
+
+- Every patterned fit and sensitivity path reports the pattern's effective
+  weight (`fit$violation_pattern$effective_weight`, and an `effective_weight`
+  column in paths): the instrument-variation-weighted mean of the scaled
+  pattern. With one instrument, a pattern with effective weight `w` moves the
+  estimate as much as a uniform direct effect of `w * delta`. Fits note when a
+  `max_abs` pattern has an effective weight below 0.2, and `print()` shows the
+  weight and any notes.
+- `spliv_pattern()` gains `normalize = "mean_abs"`, which makes `delta` the
+  average direct effect, and `normalize = "effective"`, which sets the
+  effective weight to 1 so patterns can be compared at the same effective
+  violation.
+- Sensitivity paths store `residual_outcome_sd`, the standard deviation of the
+  outcome after fixed effects and controls, for reporting `delta` as a share of
+  the outcome's residual variation.
+- Paths gain `conf.low` and `conf.high` columns, matching fitted objects.
+
+## Speed
+
+- UCI intervals are computed in closed form from one baseline fit: at a fixed
+  direct effect, the 2SLS estimate is linear and its variance is quadratic in
+  that effect, so every grid point is evaluated without refitting. Because the
+  bounds are attained at the corners of the direct-effect box, any grid that
+  includes the corners gives the same intervals.
+- Clustered variances sum scores with `rowsum()` instead of looping over
+  clusters. On a 72,169-observation panel with 6,680 clusters, a 21-step UCI
+  path over 21 values of `delta` now takes under a second; in 0.2.1 it did not
+  finish in four minutes.
+
+## Deprecated
+
+- `sp_ltz()`, `sp_uci()`, `sp_prior_ltz()`, `sp_sensitivity_ltz_normal()`,
+  `sp_sensitivity_ltz_uniform01_as_normal()`, `sp_sensitivity_uci_support()`,
+  and `plot_sp_sensitivity()` now warn and will be removed in the next release.
+  Use `spliv()`, `spliv_sensitivity_path()`, and `plot()` instead.
+- The `conf_low` and `conf_high` path columns duplicate `conf.low` and
+  `conf.high` and will be removed in the next release.
+- The unused `print()` and `plot()` methods for class `plausexog_fit` were
+  removed.
+
 # spliv 0.2.1
 
 - `spliv_sensitivity_path()` now reuses invariant formula parsing,

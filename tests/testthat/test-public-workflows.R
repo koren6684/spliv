@@ -30,10 +30,9 @@ test_that("confirmatory BPE design workflow is callable on synthetic data", {
     variables_used = "inactive", pre_specified = TRUE,
     transportability_rationale = "The same direct-effect mechanism applies to the target sample."
   )
-  val <- bpe_validate_design(
-    y ~ x | z, d, design, vcov = "hc1",
-    bpe_min_n_S = 100, bpe_equiv_margin = 1
-  )
+  val <- bpe_validate_design(y ~ x | z, d, design, vcov = "hc1")
   expect_s3_class(val, "spliv_bpe_validation")
-  expect_true(is.list(val))
+  expect_true(val$eligibility_passed)
+  fit <- spliv(y ~ x | z, d, method = "bpe", bpe_design = design, vcov = "hc1")
+  expect_true(is.finite(fit$estimates$estimate[fit$estimates$term == "x"]))
 })
