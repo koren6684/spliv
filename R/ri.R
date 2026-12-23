@@ -344,7 +344,8 @@ print.spliv_ri <- function(x, ...) {
     perm_labels = perm_labels, perm_strata = perm_strata,
     fe_frame = if (!is.null(fe)) .build_fe_frame(fe, data_cc) else NULL,
     vcov = prepared$vcov,
-    dep = prepared$cluster_id
+    dep = prepared$cluster_id,
+    df_fe = prepared$df_fe %||% 0
   )
   ctx$full <- .ri_full_sample_cache(ctx)
   ctx
@@ -406,7 +407,7 @@ print.spliv_ri <- function(x, ...) {
   if (!is.null(qrW)) {
     V <- qr.resid(qrW, V)
   }
-  list(V = V, qrW = qrW, k = 1L + ncol(Wr))
+  list(V = V, qrW = qrW, k = 1L + ncol(Wr) + ctx$df_fe)
 }
 
 .ri_partial_z <- function(z, ctx) {
@@ -430,7 +431,11 @@ print.spliv_ri <- function(x, ...) {
   if (ncol(Wr)) {
     M <- qr.resid(qr(Wr), M)
   }
-  list(M = M, k = 1L + ncol(Wr))
+  # Fixed effects present among the kept rows
+  df_fe <- if (is.null(ctx$fe_frame)) 0 else
+    .fe_df_count(ctx$fe_frame, vcov = ctx$vcov,
+                 cluster_id = if (identical(ctx$vcov, "cluster")) ctx$dep else NULL, rows = rows)
+  list(M = M, k = 1L + ncol(Wr) + df_fe)
 }
 
 # Coefficients of (y, x, D) on the shuffled instrument and their score matrix --

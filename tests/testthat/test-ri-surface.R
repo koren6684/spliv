@@ -18,7 +18,7 @@ make_ri_panel <- function(units = 60, years = 7, beta = 0.4, seed = 1) {
 
 ri_fixest_stat <- function(d, b0) {
   d$ys <- d$y - b0 * d$x
-  m <- fixest::feols(ys ~ zp | id + year, d, cluster = ~ id, ssc = fixest::ssc(fixef.K = "none"))
+  m <- fixest::feols(ys ~ zp | id + year, d, cluster = ~ id)
   unname((coef(m)["zp"] / fixest::se(m)["zp"])^2)
 }
 

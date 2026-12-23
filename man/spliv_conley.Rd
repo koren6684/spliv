@@ -49,8 +49,13 @@ when \code{lag > 0}, within the same unit across up to \code{lag} periods.
 }
 \details{
 No small-sample correction is applied. A Conley covariance matrix
-need not be positive semidefinite in finite samples; when it is not, its
-negative eigenvalues are set to zero.
+need not be positive semidefinite in finite samples, especially with the
+uniform kernel. When the coefficient covariance is not, its negative
+eigenvalues are set to zero and \code{\link[=spliv]{spliv()}} warns. UCI bounds use the same
+repair at every value of the direct effect, so UCI at \code{delta = 0} equals
+LTZ at a zero prior; when the joint score covariance is not positive
+semidefinite, the bounds are found on a dense grid rather than at the
+corners of the violation range.
 }
 \examples{
 cv <- spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ id, time = ~ year, lag = 2)

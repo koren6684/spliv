@@ -1,3 +1,36 @@
+# spliv 0.3.1
+
+This release fixes three defects found in an independent audit of 0.3.0. Each
+returned a wrong number without a warning.
+
+## Changes in results
+
+- A transformed outcome is now fitted as written. In 0.3.0, `log(y) ~ x | z`
+  silently fitted `y`, because the parser took the first variable on the left
+  side. The left side is now evaluated (`log(y)`, `I(y^2)`, or a user
+  function), and rows where it is not finite are dropped with a message.
+- iid, HC1 and cluster standard errors now count the fixed effects absorbed by
+  demeaning, as fixest does by default. In 0.3.0 they counted only the
+  coefficients, so with two-way fixed effects and 4 periods iid and HC1
+  standard errors were about 14 percent too small. Under clustered errors a
+  fixed-effect dimension nested in the clusters is not counted. The correction
+  reaches every UCI and LTZ interval, sensitivity path, tipping point,
+  surface, the BPE diagnostics and `spliv_ri()`. Results now equal fixest's
+  defaults (with `fixef.rm = "none"`, since spliv keeps fixed-effect
+  singletons); see "Standard errors" in `?spliv`.
+- With Conley standard errors, UCI and LTZ now use the same repaired
+  covariance matrix. In 0.3.0 each repaired a different matrix when the Conley
+  covariance was not positive semidefinite, so UCI at `delta = 0` and LTZ at a
+  zero prior could disagree, and UCI could return a zero-width interval. UCI
+  now repairs the full coefficient covariance at every value of the direct
+  effect; when the joint score covariance is not positive semidefinite, UCI
+  bounds, exact tipping points and surfaces are computed on a dense grid. Fits
+  that need the repair now warn and record a note in `fit$warnings`.
+
+## Other changes
+
+- The BPE design audit now recognizes every variable in a transformed outcome.
+
 # spliv 0.3.0
 
 ## Changes in results

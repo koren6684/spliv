@@ -23,7 +23,9 @@ bpe_validate_design(
 }
 \arguments{
 \item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
-appear on both sides, for example \code{y ~ x + w | z + w}.}
+appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
+a transformation such as \code{log(y)}; rows where it is not finite are dropped
+with a message.}
 
 \item{data}{Data frame.}
 
@@ -34,7 +36,9 @@ appear on both sides, for example \code{y ~ x + w | z + w}.}
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
 \item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}, or a \code{\link[=spliv_conley]{spliv_conley()}}
-specification for Conley spatial and serial standard errors.}
+specification for Conley spatial and serial standard errors. See
+"Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
+corrections.}
 
 \item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
 

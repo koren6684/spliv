@@ -804,6 +804,11 @@ spliv_eval_pattern <- function(pattern, data) {
     .sensitivity_path_preparation_event("cluster_alignment", prepare_path_cache)
   }
 
+  # Fixed effects absorbed by demeaning count as parameters in the iid, HC1
+  # and cluster small-sample corrections (fixest's default count).
+  df_fe <- if (is.null(fe_used)) 0 else
+    .fe_df_count(.build_fe_frame(fe_used, data_cc), vcov = vcov, cluster_id = cluster_id)
+
   residualized_instrument_sd <- .instrument_residual_sds(
     X = X,
     Z = Z,
@@ -837,10 +842,14 @@ spliv_eval_pattern <- function(pattern, data) {
       bpe_joint$original$y, bpe_joint$original$X, bpe_joint$original$Z,
       fe = fe, fe_engine = fe_engine, data_cc = bpe_joint$original$data_cc
     )
+    df_fe_original <- if (is.null(fe)) 0 else
+      .fe_df_count(.build_fe_frame(fe, bpe_joint$original$data_cc), vcov = vcov, cluster_id = cluster_id)
     bpe_diagnostics <- .bpe_joint_diagnostics(
       y = y, X = X, Z = Z, W = W,
       cluster_id = cluster_id,
       vcov = vcov,
+      df_fe = df_fe,
+      df_fe_original = df_fe_original,
       fe_present = !is.null(fe),
       joint = bpe_joint,
       original_demeaned = original,
@@ -869,17 +878,19 @@ spliv_eval_pattern <- function(pattern, data) {
     warn_msgs <- c(warn_msgs, violation_pattern_state$warnings %||% character(0))
   }
 
-  iv_design <- NULL
+  # The prepared IV design carries the fixed-effect count to every variance
+  # computed from this design.
+  .sensitivity_path_preparation_event("iv_design_preparation", prepare_path_cache)
+  iv_design <- .prepare_iv_2sls_design(
+    X = X,
+    Z = Z,
+    vcov = vcov,
+    cluster_id = cluster_id,
+    df_fe = df_fe
+  )
   ltz_fit <- NULL
   ltz_A <- NULL
   if (isTRUE(prepare_path_cache)) {
-    .sensitivity_path_preparation_event("iv_design_preparation", prepare_path_cache)
-    iv_design <- .prepare_iv_2sls_design(
-      X = X,
-      Z = Z,
-      vcov = vcov,
-      cluster_id = cluster_id
-    )
     if (identical(path_method, "ltz")) {
       ltz_fit <- .iv_2sls_mats(
         y = y,
@@ -901,6 +912,16 @@ spliv_eval_pattern <- function(pattern, data) {
     }
   }
 
+  # A Conley covariance that needs repair is reported once per prepared design.
+  if (identical(vcov, "conley")) {
+    fit_conley <- ltz_fit %||% .iv_2sls_mats(y, X, Z, vcov = vcov, cluster_id = cluster_id,
+                                             prepared_design = iv_design)
+    if (isTRUE(fit_conley$psd_repaired)) {
+      warning(.conley_psd_message, call. = FALSE)
+      warn_msgs <- c(warn_msgs, .conley_psd_message)
+    }
+  }
+
   structure(
     list(
       parsed = parsed,
@@ -916,6 +937,7 @@ spliv_eval_pattern <- function(pattern, data) {
       warn_msgs = unique(warn_msgs),
       fe_engine = fe_engine,
       fe_present = !is.null(fe),
+      df_fe = df_fe,
       vcov = vcov,
       scale_instrument = scale_instrument,
       iv_design = iv_design,
@@ -960,12 +982,16 @@ spliv_eval_pattern <- function(pattern, data) {
 #' fixed-effect or residualized IV designs.
 #'
 #' @param formula IV formula `y ~ X | Z`. Ordinary exogenous controls must
-#'   appear on both sides, for example `y ~ x + w | z + w`.
+#'   appear on both sides, for example `y ~ x + w | z + w`. The outcome may be
+#'   a transformation such as `log(y)`; rows where it is not finite are dropped
+#'   with a message.
 #' @param data Data frame.
 #' @param fe Optional one-sided formula of fixed effects.
 #' @param fe_engine FE demeaning engine, one of `"fixest"` or `"lfe"`.
 #' @param vcov One of `"iid"`, `"hc1"`, or `"cluster"`, or a [spliv_conley()]
-#'   specification for Conley spatial and serial standard errors.
+#'   specification for Conley spatial and serial standard errors. See
+#'   "Standard errors" in the Details of [spliv()] for the small-sample
+#'   corrections.
 #' @param cluster Cluster ids or one-sided formula, required when `vcov = "cluster"`.
 #' @param method One of `"uci"`, `"ltz"`, or `"bpe"`. The default is the
 #'   conventional UCI analysis.
@@ -1021,6 +1047,20 @@ spliv_eval_pattern <- function(pattern, data) {
 #' UCI is the union of conventional IV confidence intervals over the specified
 #' direct-effect bounds. LTZ propagates a local-to-zero prior mean and covariance
 #' for the direct effect into the IV estimate and uncertainty.
+#'
+#' **Standard errors.** With \eqn{n} observations and \eqn{K} parameters,
+#' `"iid"` uses RSS/(n - K), `"hc1"` multiplies the robust covariance by
+#' n/(n - K), and `"cluster"` by G/(G - 1) (n - 1)/(n - K) with \eqn{G}
+#' clusters. \eqn{K} counts the coefficients and the fixed effects absorbed by
+#' demeaning, as fixest does by default: the levels of each fixed-effect
+#' dimension, less one for each dimension beyond the first. Under clustered
+#' errors a dimension nested in the clusters is not counted. spliv applies this
+#' rule to every dimension; fixest skips the check for other dimensions when the
+#' cluster variable is itself a fixed effect, so the two can differ in that
+#' case. Fixed-effect singletons are kept (fixest drops them by default); they
+#' leave the estimates unchanged and make HC1 and cluster standard errors
+#' marginally larger. Conley standard errors (see [spliv_conley()]) have no
+#' small-sample correction. Critical values are normal.
 #'
 #' `spliv` implements patterned sensitivity analysis for exclusion violations in
 #' IV designs with fixed effects or other residualization steps. Researchers can
@@ -1267,6 +1307,7 @@ spliv <- function(formula,
         direct_effect = violation_pattern_state$direct_effect,
         direct_effect_names = violation_pattern_state$direct_effect_names,
         prepared_design = .prepared$iv_design,
+        df_fe = .prepared$df_fe,
         prepared_fit = .prepared$ltz_fit,
         prepared_A = .prepared$ltz_A
       )
@@ -1310,7 +1351,8 @@ spliv <- function(formula,
         residualized_instrument_sd = residualized_instrument_sd,
         errors = err_msgs,
         warnings = unique(warn_msgs),
-        internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id)
+        internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id,
+                         df_fe = .prepared$df_fe)
       )
       class(fit) <- "spliv_fit"
       return(fit)
@@ -1350,6 +1392,7 @@ spliv <- function(formula,
       coef_names = colnames(X),
       inst_names = colnames(Z),
       prepared_design = .prepared$iv_design,
+      df_fe = .prepared$df_fe,
       prepared_fit = .prepared$ltz_fit,
       prepared_A = .prepared$ltz_A
     )
@@ -1392,7 +1435,8 @@ spliv <- function(formula,
       residualized_instrument_sd = residualized_instrument_sd,
       errors = err_msgs,
       warnings = unique(warn_msgs),
-      internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id)
+      internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id,
+                         df_fe = .prepared$df_fe)
     )
     class(fit) <- "spliv_fit"
     return(fit)
@@ -1440,8 +1484,10 @@ spliv <- function(formula,
       coef_names = colnames(X),
       direct_effect = violation_pattern_state$direct_effect,
       direct_effect_names = violation_pattern_state$direct_effect_names,
-      prepared_design = .prepared$iv_design
+      prepared_design = .prepared$iv_design,
+      df_fe = .prepared$df_fe
     )
+    warn_msgs <- c(warn_msgs, attr(uci, "notes"))
 
     fit <- list(
       call = match.call(),
@@ -1480,7 +1526,8 @@ spliv <- function(formula,
       residualized_instrument_sd = residualized_instrument_sd,
       errors = err_msgs,
       warnings = unique(warn_msgs),
-      internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id)
+      internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id,
+                         df_fe = .prepared$df_fe)
     )
     class(fit) <- "spliv_fit"
     return(fit)
@@ -1534,8 +1581,10 @@ spliv <- function(formula,
     vcov = vcov,
     cluster_id = cluster_id,
     coef_names = colnames(X),
-    prepared_design = .prepared$iv_design
+    prepared_design = .prepared$iv_design,
+    df_fe = .prepared$df_fe
   )
+  warn_msgs <- c(warn_msgs, attr(uci, "notes"))
 
   fit <- list(
     call = match.call(),
@@ -1564,7 +1613,8 @@ spliv <- function(formula,
     residualized_instrument_sd = residualized_instrument_sd,
     errors = err_msgs,
     warnings = unique(warn_msgs),
-    internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id)
+    internals = list(y = y, X = X, Z = Z, W = W, cluster_id = cluster_id,
+                         df_fe = .prepared$df_fe)
   )
   class(fit) <- "spliv_fit"
   fit
