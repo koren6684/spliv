@@ -42,7 +42,9 @@ spliv_ri(
 - formula:
 
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
-  both sides, for example `y ~ x + w | z + w`.
+  both sides, for example `y ~ x + w | z + w`. The outcome may be a
+  transformation such as `log(y)`; rows where it is not finite are
+  dropped with a message.
 
 - data:
 
@@ -83,7 +85,10 @@ spliv_ri(
 
   One of `"iid"`, `"hc1"`, or `"cluster"`, or a
   [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
-  specification for Conley spatial and serial standard errors.
+  specification for Conley spatial and serial standard errors. See
+  "Standard errors" in the Details of
+  [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) for
+  the small-sample corrections.
 
 - cluster:
 
@@ -176,7 +181,7 @@ spliv_ri(y ~ x | z, d, fe = ~ id, unit = ~ id, time = ~ year,
 #>   treatment: x   instrument: z   covariance: hc1 
 #>   2SLS estimate: 0.5727 
 #>   p-value for beta = 0 : 0.005 
-#>   95% randomization-inference set: [0.4551, 0.7128] 
+#>   95% randomization-inference set: [0.4556, 0.7139] 
 
 # An instrument assigned to states, shuffled across states within regions
 st <- data.frame(state = 1:30, region = rep(1:5, each = 6), z = rnorm(30))

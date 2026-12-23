@@ -9,7 +9,7 @@ fixed-effect or residualized IV designs."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -75,7 +75,9 @@ fixed-effect or residualized IV designs.</p>
 
 <dl><dt id="arg-formula">formula<a class="anchor" aria-label="anchor" href="#arg-formula"></a></dt>
 <dd><p>IV formula <code>y ~ X | Z</code>. Ordinary exogenous controls must
-appear on both sides, for example <code>y ~ x + w | z + w</code>.</p></dd>
+appear on both sides, for example <code>y ~ x + w | z + w</code>. The outcome may be
+a transformation such as <code>log(y)</code>; rows where it is not finite are dropped
+with a message.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -92,7 +94,9 @@ appear on both sides, for example <code>y ~ x + w | z + w</code>.</p></dd>
 
 <dt id="arg-vcov">vcov<a class="anchor" aria-label="anchor" href="#arg-vcov"></a></dt>
 <dd><p>One of <code>"iid"</code>, <code>"hc1"</code>, or <code>"cluster"</code>, or a <code><a href="spliv_conley.html">spliv_conley()</a></code>
-specification for Conley spatial and serial standard errors.</p></dd>
+specification for Conley spatial and serial standard errors. See
+"Standard errors" in the Details of <code>spliv()</code> for the small-sample
+corrections.</p></dd>
 
 
 <dt id="arg-cluster">cluster<a class="anchor" aria-label="anchor" href="#arg-cluster"></a></dt>
@@ -194,6 +198,19 @@ instead refers to theta bounds over the pattern-scaled direct effect.</p></dd>
     <p>UCI is the union of conventional IV confidence intervals over the specified
 direct-effect bounds. LTZ propagates a local-to-zero prior mean and covariance
 for the direct effect into the IV estimate and uncertainty.</p>
+<p><strong>Standard errors.</strong> With \(n\) observations and \(K\) parameters,
+<code>"iid"</code> uses RSS/(n - K), <code>"hc1"</code> multiplies the robust covariance by
+n/(n - K), and <code>"cluster"</code> by G/(G - 1) (n - 1)/(n - K) with \(G\)
+clusters. \(K\) counts the coefficients and the fixed effects absorbed by
+demeaning, as fixest does by default: the levels of each fixed-effect
+dimension, less one for each dimension beyond the first. Under clustered
+errors a dimension nested in the clusters is not counted. spliv applies this
+rule to every dimension; fixest skips the check for other dimensions when the
+cluster variable is itself a fixed effect, so the two can differ in that
+case. Fixed-effect singletons are kept (fixest drops them by default); they
+leave the estimates unchanged and make HC1 and cluster standard errors
+marginally larger. Conley standard errors (see <code><a href="spliv_conley.html">spliv_conley()</a></code>) have no
+small-sample correction. Critical values are normal.</p>
 <p><code>spliv</code> implements patterned sensitivity analysis for exclusion violations in
 IV designs with fixed effects or other residualization steps. Researchers can
 supply a theoretically motivated <code><a href="spliv_pattern.html">spliv_pattern()</a></code> object to specify where

@@ -17,7 +17,7 @@ spliv() for the joint BPE model."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +82,9 @@ first stage, the full-sample IV estimate, and the eligibility checks. See
 
 <dl><dt id="arg-formula">formula<a class="anchor" aria-label="anchor" href="#arg-formula"></a></dt>
 <dd><p>IV formula <code>y ~ X | Z</code>. Ordinary exogenous controls must
-appear on both sides, for example <code>y ~ x + w | z + w</code>.</p></dd>
+appear on both sides, for example <code>y ~ x + w | z + w</code>. The outcome may be
+a transformation such as <code>log(y)</code>; rows where it is not finite are dropped
+with a message.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -103,7 +105,9 @@ appear on both sides, for example <code>y ~ x + w | z + w</code>.</p></dd>
 
 <dt id="arg-vcov">vcov<a class="anchor" aria-label="anchor" href="#arg-vcov"></a></dt>
 <dd><p>One of <code>"iid"</code>, <code>"hc1"</code>, or <code>"cluster"</code>, or a <code><a href="spliv_conley.html">spliv_conley()</a></code>
-specification for Conley spatial and serial standard errors.</p></dd>
+specification for Conley spatial and serial standard errors. See
+"Standard errors" in the Details of <code><a href="spliv.html">spliv()</a></code> for the small-sample
+corrections.</p></dd>
 
 
 <dt id="arg-cluster">cluster<a class="anchor" aria-label="anchor" href="#arg-cluster"></a></dt>

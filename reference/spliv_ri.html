@@ -25,7 +25,7 @@ exchangeable, such as regions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -99,7 +99,9 @@ exchangeable, such as regions.</p>
 
 <dl><dt id="arg-formula">formula<a class="anchor" aria-label="anchor" href="#arg-formula"></a></dt>
 <dd><p>IV formula <code>y ~ X | Z</code>. Ordinary exogenous controls must
-appear on both sides, for example <code>y ~ x + w | z + w</code>.</p></dd>
+appear on both sides, for example <code>y ~ x + w | z + w</code>. The outcome may be
+a transformation such as <code>log(y)</code>; rows where it is not finite are dropped
+with a message.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -139,7 +141,9 @@ be constant within each period (or unit).</p></dd>
 
 <dt id="arg-vcov">vcov<a class="anchor" aria-label="anchor" href="#arg-vcov"></a></dt>
 <dd><p>One of <code>"iid"</code>, <code>"hc1"</code>, or <code>"cluster"</code>, or a <code><a href="spliv_conley.html">spliv_conley()</a></code>
-specification for Conley spatial and serial standard errors.</p></dd>
+specification for Conley spatial and serial standard errors. See
+"Standard errors" in the Details of <code><a href="spliv.html">spliv()</a></code> for the small-sample
+corrections.</p></dd>
 
 
 <dt id="arg-cluster">cluster<a class="anchor" aria-label="anchor" href="#arg-cluster"></a></dt>
@@ -231,7 +235,7 @@ side.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   treatment: x   instrument: z   covariance: hc1 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   2SLS estimate: 0.5727 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   p-value for beta = 0 : 0.005 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   95% randomization-inference set: [0.4551, 0.7128] </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   95% randomization-inference set: [0.4556, 0.7139] </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># An instrument assigned to states, shuffled across states within regions</span></span></span>
 <span class="r-in"><span><span class="va">st</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>state <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">30</span>, region <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, each <span class="op">=</span> <span class="fl">6</span><span class="op">)</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">30</span><span class="op">)</span><span class="op">)</span></span></span>

@@ -15,7 +15,7 @@ when lag &amp;gt; 0, within the same unit across up to lag periods."></head><bod
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -111,8 +111,13 @@ Bartlett weights. <code>0</code> allows none.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>No small-sample correction is applied. A Conley covariance matrix
-need not be positive semidefinite in finite samples; when it is not, its
-negative eigenvalues are set to zero.</p>
+need not be positive semidefinite in finite samples, especially with the
+uniform kernel. When the coefficient covariance is not, its negative
+eigenvalues are set to zero and <code><a href="spliv.html">spliv()</a></code> warns. UCI bounds use the same
+repair at every value of the direct effect, so UCI at <code>delta = 0</code> equals
+LTZ at a zero prior; when the joint score covariance is not positive
+semidefinite, the bounds are found on a dense grid rather than at the
+corners of the violation range.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

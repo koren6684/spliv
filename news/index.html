@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,20 @@
       <small>Source: <a href="https://github.com/koren6684/spliv/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.1" id="spliv-031">spliv 0.3.1<a class="anchor" aria-label="anchor" href="#spliv-031"></a></h2>
+<p>This release fixes three defects found in an independent audit of 0.3.0. Each returned a wrong number without a warning.</p>
+<div class="section level3">
+<h3 id="changes-in-results-0-3-1">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-0-3-1"></a></h3>
+<ul><li>A transformed outcome is now fitted as written. In 0.3.0, <code>log(y) ~ x | z</code> silently fitted <code>y</code>, because the parser took the first variable on the left side. The left side is now evaluated (<code>log(y)</code>, <code>I(y^2)</code>, or a user function), and rows where it is not finite are dropped with a message.</li>
+<li>iid, HC1 and cluster standard errors now count the fixed effects absorbed by demeaning, as fixest does by default. In 0.3.0 they counted only the coefficients, so with two-way fixed effects and 4 periods iid and HC1 standard errors were about 14 percent too small. Under clustered errors a fixed-effect dimension nested in the clusters is not counted. The correction reaches every UCI and LTZ interval, sensitivity path, tipping point, surface, the BPE diagnostics and <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code>. Results now equal fixest’s defaults (with <code>fixef.rm = "none"</code>, since spliv keeps fixed-effect singletons); see “Standard errors” in <code><a href="../reference/spliv.html">?spliv</a></code>.</li>
+<li>With Conley standard errors, UCI and LTZ now use the same repaired covariance matrix. In 0.3.0 each repaired a different matrix when the Conley covariance was not positive semidefinite, so UCI at <code>delta = 0</code> and LTZ at a zero prior could disagree, and UCI could return a zero-width interval. UCI now repairs the full coefficient covariance at every value of the direct effect; when the joint score covariance is not positive semidefinite, UCI bounds, exact tipping points and surfaces are computed on a dense grid. Fits that need the repair now warn and record a note in <code>fit$warnings</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="other-changes-0-3-1">Other changes<a class="anchor" aria-label="anchor" href="#other-changes-0-3-1"></a></h3>
+<ul><li>The BPE design audit now recognizes every variable in a transformed outcome.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0" id="spliv-030">spliv 0.3.0<a class="anchor" aria-label="anchor" href="#spliv-030"></a></h2>
 <div class="section level3">

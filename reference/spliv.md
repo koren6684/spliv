@@ -34,7 +34,9 @@ spliv(
 - formula:
 
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
-  both sides, for example `y ~ x + w | z + w`.
+  both sides, for example `y ~ x + w | z + w`. The outcome may be a
+  transformation such as `log(y)`; rows where it is not finite are
+  dropped with a message.
 
 - data:
 
@@ -52,7 +54,9 @@ spliv(
 
   One of `"iid"`, `"hc1"`, or `"cluster"`, or a
   [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
-  specification for Conley spatial and serial standard errors.
+  specification for Conley spatial and serial standard errors. See
+  "Standard errors" in the Details of `spliv()` for the small-sample
+  corrections.
 
 - cluster:
 
@@ -159,6 +163,22 @@ UCI is the union of conventional IV confidence intervals over the
 specified direct-effect bounds. LTZ propagates a local-to-zero prior
 mean and covariance for the direct effect into the IV estimate and
 uncertainty.
+
+**Standard errors.** With \\n\\ observations and \\K\\ parameters,
+`"iid"` uses RSS/(n - K), `"hc1"` multiplies the robust covariance by
+n/(n - K), and `"cluster"` by G/(G - 1) (n - 1)/(n - K) with \\G\\
+clusters. \\K\\ counts the coefficients and the fixed effects absorbed
+by demeaning, as fixest does by default: the levels of each fixed-effect
+dimension, less one for each dimension beyond the first. Under clustered
+errors a dimension nested in the clusters is not counted. spliv applies
+this rule to every dimension; fixest skips the check for other
+dimensions when the cluster variable is itself a fixed effect, so the
+two can differ in that case. Fixed-effect singletons are kept (fixest
+drops them by default); they leave the estimates unchanged and make HC1
+and cluster standard errors marginally larger. Conley standard errors
+(see
+[`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md))
+have no small-sample correction. Critical values are normal.
 
 `spliv` implements patterned sensitivity analysis for exclusion
 violations in IV designs with fixed effects or other residualization

@@ -66,8 +66,14 @@ An object of class `spliv_conley`, passed as `vcov`.
 ## Details
 
 No small-sample correction is applied. A Conley covariance matrix need
-not be positive semidefinite in finite samples; when it is not, its
-negative eigenvalues are set to zero.
+not be positive semidefinite in finite samples, especially with the
+uniform kernel. When the coefficient covariance is not, its negative
+eigenvalues are set to zero and
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) warns.
+UCI bounds use the same repair at every value of the direct effect, so
+UCI at `delta = 0` equals LTZ at a zero prior; when the joint score
+covariance is not positive semidefinite, the bounds are found on a dense
+grid rather than at the corners of the violation range.
 
 ## References
 

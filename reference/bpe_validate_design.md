@@ -35,7 +35,9 @@ bpe_validate_design(
 - formula:
 
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
-  both sides, for example `y ~ x + w | z + w`.
+  both sides, for example `y ~ x + w | z + w`. The outcome may be a
+  transformation such as `log(y)`; rows where it is not finite are
+  dropped with a message.
 
 - data:
 
@@ -59,7 +61,10 @@ bpe_validate_design(
 
   One of `"iid"`, `"hc1"`, or `"cluster"`, or a
   [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md)
-  specification for Conley spatial and serial standard errors.
+  specification for Conley spatial and serial standard errors. See
+  "Standard errors" in the Details of
+  [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) for
+  the small-sample corrections.
 
 - cluster:
 
