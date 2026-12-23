@@ -30,7 +30,11 @@ spliv_ri(
 \item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
 appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
 a transformation such as \code{log(y)}; rows where it is not finite are dropped
-with a message.}
+with a message. The instruments follow the outcome equation's intercept:
+\code{y ~ x - 1 | z} fits no intercept in either equation. A control collinear
+with other controls or the fixed effects is dropped with a warning; a
+treatment or excluded instrument that is collinear, or that the fixed
+effects absorb, is an error.}
 
 \item{data}{Data frame.}
 
@@ -49,7 +53,10 @@ Required for \code{scheme = "years"}; optional for \code{scheme = "units"}.}
 only exchanges periods (or units) in the same stratum, so \code{strata} must
 be constant within each period (or unit).}
 
-\item{fe}{Optional one-sided formula of fixed effects.}
+\item{fe}{Optional one-sided formula of fixed effects, such as
+\code{~ unit + year}. \code{a^b} adds the interaction of \code{a} and \code{b} as one fixed
+effect, as in fixest. Other fixest syntax (varying slopes) is not
+supported.}
 
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
@@ -58,7 +65,10 @@ specification for Conley spatial and serial standard errors. See
 "Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
 corrections.}
 
-\item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
+\item{cluster}{One-sided formula naming the cluster variable (\code{~ state}),
+or a vector with one cluster id per row of \code{data}. Rows with a missing
+cluster id are dropped. Required when \code{vcov = "cluster"} and ignored, with
+a warning, otherwise. Multiway clustering is not supported.}
 
 \item{draws}{Number of random permutations. If the number of distinct
 permutations is no larger than \code{draws}, all are used and the test is
@@ -84,7 +94,11 @@ Defaults to 801 points spanning the 2SLS estimate plus or minus ten
 standard errors.}
 
 \item{theta_points}{Number of direct-effect values checked in
-\eqn{[-\delta, \delta]} when \code{delta > 0}.}
+\eqn{[-\delta, \delta]} when \code{delta > 0}. The p-value is the largest
+over these values; because it need not be monotone in the direct effect,
+it is rechecked on a grid ten times finer at \code{beta0} and next to the edges
+of the set. It remains a grid maximum, so the reported p-value can be
+slightly below the supremum over the interval.}
 
 \item{seed}{Optional seed for the permutations. The global random number
 state is restored afterwards.}

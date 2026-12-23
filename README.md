@@ -65,7 +65,8 @@ baseline$estimates
 Union-of-confidence-intervals (UCI) sensitivity allows the excluded
 instrument's direct effect to vary over a bounded interval. On the default
 scale, `delta` is an outcome-unit direct effect for a one-residual-SD shift in
-the instrument.
+the instrument. With several excluded instruments, `delta` relaxes each of
+them.
 
 ```r
 uniform <- spliv(
@@ -84,7 +85,7 @@ uniform$estimates
 
 Use a theory-motivated `spliv_pattern()` to allow the possible direct effect to vary with an observed exposure. The package supports both bounded UCI and local-to-zero (LTZ) sensitivity.
 
-Every patterned fit reports the pattern's effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same `delta`. With one instrument, a pattern with effective weight `w` is equivalent to a uniform direct effect of `w * delta`, so patterned tipping points are close to the uniform tipping point divided by `w`. Under the default `normalize = "mean_abs"`, `delta` is the average direct effect; under `normalize = "max_abs"`, it is the direct effect where the pattern peaks and `w` can be small; `normalize = "effective"` sets `w = 1`.
+Every patterned fit reports the pattern's effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same `delta`. With one instrument, a pattern with effective weight `w` moves the estimate as much as a uniform direct effect of `w * delta`, so patterned tipping points are close to the uniform tipping point divided by `w` (the standard errors differ, so the intervals are not identical). Under the default `normalize = "mean_abs"`, `delta` is the average direct effect; under `normalize = "max_abs"`, it is the direct effect where the pattern peaks and `w` can be small; `normalize = "effective"` sets `w = 1`.
 
 ```r
 pattern <- spliv_pattern(
@@ -174,7 +175,8 @@ For spatial panels, `spliv_conley()` allows scores to be correlated across
 units within a distance cutoff in the same period and within a unit across
 periods (Conley 1999; Hsiang 2010). It can be passed as `vcov` to `spliv()`,
 `spliv_sensitivity_path()`, `spliv_sensitivity_surface()`, and
-`spliv_ri()`, including BPE designs.
+`spliv_ri()`. `spliv()` and the sensitivity functions accept it with BPE
+designs; `spliv_ri()` does not support BPE designs.
 
 `spliv_ri()` tests the treatment effect by shuffling the instrument: whole
 years across all units (`scheme = "years"`), which keeps each year's spatial

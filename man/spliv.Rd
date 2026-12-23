@@ -30,11 +30,18 @@ spliv(
 \item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
 appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
 a transformation such as \code{log(y)}; rows where it is not finite are dropped
-with a message.}
+with a message. The instruments follow the outcome equation's intercept:
+\code{y ~ x - 1 | z} fits no intercept in either equation. A control collinear
+with other controls or the fixed effects is dropped with a warning; a
+treatment or excluded instrument that is collinear, or that the fixed
+effects absorb, is an error.}
 
 \item{data}{Data frame.}
 
-\item{fe}{Optional one-sided formula of fixed effects.}
+\item{fe}{Optional one-sided formula of fixed effects, such as
+\code{~ unit + year}. \code{a^b} adds the interaction of \code{a} and \code{b} as one fixed
+effect, as in fixest. Other fixest syntax (varying slopes) is not
+supported.}
 
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
@@ -43,21 +50,33 @@ specification for Conley spatial and serial standard errors. See
 "Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
 corrections.}
 
-\item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
+\item{cluster}{One-sided formula naming the cluster variable (\code{~ state}),
+or a vector with one cluster id per row of \code{data}. Rows with a missing
+cluster id are dropped. Required when \code{vcov = "cluster"} and ignored, with
+a warning, otherwise. Multiway clustering is not supported.}
 
 \item{method}{One of \code{"uci"}, \code{"ltz"}, or \code{"bpe"}. The default is the
 conventional UCI analysis.}
 
-\item{prior}{Optional prior list with \code{mu} and \code{Omega} (or \code{omega}) for LTZ.
-When \code{violation_pattern} is supplied, patterned LTZ currently requires a
-scalar prior over the pattern coefficient.}
+\item{prior}{Optional LTZ prior, a list with \code{mu} and \code{Omega} (or \code{omega})
+for the direct effects of the excluded instruments, in the units of
+\code{delta}: per residual SD of each instrument, or raw with
+\code{scale_instrument = "none"}. A scalar \code{mu} applies to every excluded
+instrument; \code{Omega} may be a scalar, a vector of variances or a square
+matrix with one row per excluded instrument. With \code{violation_pattern}, the
+prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
+explicit prior covered every column of Z in raw units; that layout now
+gives an error that explains the change.}
 
-\item{delta}{Optional non-negative scalar sensitivity magnitude. With
+\item{delta}{Optional non-negative sensitivity magnitude. With
 \code{scale_instrument = "residual_sd"}, delta is the direct outcome effect of
-a one-residual-SD instrument shift. With \code{scale_instrument = "none"}, it
-is the raw direct-effect coefficient. For UCI, delta supplies symmetric
-bounds \verb{[-delta, +delta]}; for LTZ without an explicit prior, it is the
-standard deviation of a zero-mean normal direct-effect prior.}
+a one-residual-SD shift in an instrument. With \code{scale_instrument = "none"},
+it is the raw direct-effect coefficient. Every excluded instrument is
+relaxed, so the results do not depend on the order of the instruments;
+give one value per instrument to relax them by different amounts, or name
+some in \code{grid$inst}. For UCI, delta gives the bounds \verb{[-delta, +delta]}
+on each instrument's direct effect; for LTZ without an explicit prior, it
+is the standard deviation of a zero-mean normal prior on each.}
 
 \item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
 direct effect of the instrument may vary across observations. If omitted,
@@ -98,12 +117,21 @@ of \code{"na"} (default) to return NA estimates, or \code{"error"} to stop.}
 
 \item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
 
-\item{grid}{List controlling UCI bounds or other tuning parameters. For
-scalar UCI, if \code{grid$delta} is supplied and
-\code{grid$gmin}/\code{grid$gmax} are omitted, the package interprets \code{delta} as a
-direct-effect bound of \verb{[-delta, +delta]} under the chosen
-\code{scale_instrument}. When \code{violation_pattern} is supplied, \code{grid$delta}
-instead refers to theta bounds over the pattern-scaled direct effect.}
+\item{grid}{List of UCI settings and the confidence level:
+\itemize{
+\item \code{level}: confidence level, between 0 and 1 (default 0.95).
+\item \code{inst}: the excluded instruments to relax (default: all).
+\item \code{delta}, or \code{gmin} and \code{gmax}: the bounds on each relaxed instrument's
+direct effect, in the units of \code{delta} (per residual SD, or raw with
+\code{scale_instrument = "none"}). Before spliv 0.3.2, \code{gmin} and \code{gmax} were
+in raw units without a pattern. The bounds actually applied to the raw
+coefficients are returned in \code{fit$grid$gamma_min} and \code{gamma_max}.
+\item \code{steps}: grid points per instrument. The UCI bounds are exact whatever
+the value, because the closed form evaluates the corners of the box.
+}
+
+With \code{violation_pattern}, \code{delta}, \code{gmin} and \code{gmax} bound the pattern
+coefficient instead.}
 }
 \value{
 Object of class \code{spliv_fit}.
@@ -130,6 +158,12 @@ case. Fixed-effect singletons are kept (fixest drops them by default); they
 leave the estimates unchanged and make HC1 and cluster standard errors
 marginally larger. Conley standard errors (see \code{\link[=spliv_conley]{spliv_conley()}}) have no
 small-sample correction. Critical values are normal.
+
+\strong{First stage.} UCI and LTZ fits report \code{fit$first_stage}, the F
+statistic for the excluded instruments in each treatment's first stage,
+computed with the fit's variance. Below 10, spliv warns: UCI and LTZ
+intervals assume a strong first stage, while the Anderson-Rubin test in
+\code{\link[=spliv_ri]{spliv_ri()}} does not.
 
 \code{spliv} implements patterned sensitivity analysis for exclusion violations in
 IV designs with fixed effects or other residualization steps. Researchers can

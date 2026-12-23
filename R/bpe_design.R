@@ -124,7 +124,7 @@ bpe_design <- function(name,
 
 .bpe_eval_formula_subset <- function(formula, data) {
   expr <- formula[[2L]]
-  eval(expr, envir = data, enclos = parent.frame())
+  eval(expr, envir = data, enclos = environment(formula) %||% globalenv())
 }
 
 .bpe_eval_function_subset <- function(fun, data) {
@@ -136,6 +136,36 @@ bpe_design <- function(name,
     stop("Subset column `", col_name, "` was not found in `data`.")
   }
   data[[col_name]]
+}
+
+# Subset values on the full data, missing values kept ---------------------------
+.bpe_subset_values <- function(design, data, max_na_share = 0.05) {
+  raw <- tryCatch(
+    switch(design$subset_kind,
+      formula = .bpe_eval_formula_subset(design$subset, data),
+      "function" = .bpe_eval_function_subset(design$subset, data),
+      logical = design$subset,
+      column = .bpe_eval_column_subset(design$subset, data),
+      stop("Unsupported subset kind: ", design$subset_kind)
+    ),
+    error = function(e) {
+      stop("Failed to evaluate BPE subset `", design$name, "`: ", conditionMessage(e), call. = FALSE)
+    }
+  )
+  if (!is.logical(raw)) {
+    stop("BPE subset `", design$name, "` must evaluate to a logical vector.")
+  }
+  if (length(raw) != nrow(data)) {
+    stop("BPE subset `", design$name, "` returned length ", length(raw), " but `data` has ", nrow(data), " rows.")
+  }
+  if (all(is.na(raw))) {
+    stop("BPE subset `", design$name, "` evaluated to all `NA`.")
+  }
+  if (mean(is.na(raw)) > max_na_share) {
+    stop("BPE subset `", design$name, "` produced too many `NA` values (",
+         sprintf("%.1f%%", 100 * mean(is.na(raw))), ").")
+  }
+  as.logical(raw)
 }
 
 #' Evaluate a Confirmatory BPE Subset

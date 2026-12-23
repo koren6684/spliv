@@ -122,14 +122,17 @@ test_that("missingness, cluster inputs, weak instruments, and singular designs a
   singular <- data.frame(y = rnorm(100), x = rnorm(100), z = 1, w = rnorm(100))
   expect_error(
     spliv(y ~ x + w | z + w, singular, method = "uci", delta = 0),
-    "(?i)singular|rank|variation|residualized instrument SD"
+    "(?i)singular|rank|variation|residualized instrument SD|not identified"
   )
   singular$w2 <- singular$w
   singular$z <- rnorm(100)
-  expect_error(
-    spliv(y ~ x + w + w2 | z + w + w2, singular, method = "uci", delta = 0),
-    "(?i)singular|rank"
+  # A collinear control is dropped with a warning, as fixest does
+  expect_warning(
+    dup <- spliv(y ~ x + w + w2 | z + w + w2, singular, method = "uci", delta = 0),
+    "collinear"
   )
+  one <- spliv(y ~ x + w | z + w, singular, method = "uci", delta = 0)
+  expect_equal(dup$estimates, one$estimates, tolerance = 1e-10)
 })
 
 test_that("all plotting interfaces validate terms and return inputs invisibly", {

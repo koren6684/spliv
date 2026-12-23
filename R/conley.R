@@ -29,8 +29,10 @@
 #'   formulas (`~ lat`) or column names. With `distance = "euclidean"`, these
 #'   are projected coordinates (northing and easting) in kilometers.
 #' @param cutoff Distance cutoff in kilometers.
-#' @param kernel Spatial kernel: `"uniform"` (weight 1 within the cutoff) or
-#'   `"bartlett"` (weight `1 - d / cutoff`).
+#' @param kernel Spatial kernel: `"bartlett"` (default; weight `1 - d / cutoff`)
+#'   or `"uniform"` (weight 1 within the cutoff). The uniform kernel more often
+#'   gives a covariance matrix that is not positive semidefinite, which spliv
+#'   then repairs. The default was `"uniform"` before spliv 0.3.2.
 #' @param unit,time Unit and period identifiers, as one-sided formulas or
 #'   column names. `time` defines the periods within which spatial
 #'   correlation is allowed; without it, the data are treated as one cross
@@ -64,7 +66,7 @@
 #' cv
 #' @export
 spliv_conley <- function(lat, lon, cutoff,
-                         kernel = c("uniform", "bartlett"),
+                         kernel = c("bartlett", "uniform"),
                          unit = NULL, time = NULL, lag = 0,
                          distance = c("haversine", "euclidean")) {
   kernel <- match.arg(kernel)
@@ -175,7 +177,7 @@ print.spliv_conley <- function(x, ...) {
     serial <- .conley_serial_pairs(data_cc[[spec$unit]], data_cc[[spec$time]], spec$lag)
   }
 
-  structure(
+  kernel <- structure(
     list(
       n = n,
       loc = loc,
@@ -187,6 +189,39 @@ print.spliv_conley <- function(x, ...) {
     ),
     class = "spliv_conley_kernel"
   )
+  # When the kernel links nearly every pair of observations, the scores sum to
+  # about zero over the linked pairs and the standard errors collapse toward
+  # zero, as with a single cluster.
+  share <- .conley_link_share(kernel)
+  if (is.finite(share) && share >= 0.9) {
+    stop(
+      "The Conley kernel links ", round(100 * share), " percent of all pairs of observations ",
+      "(weighted by the kernel), so the standard errors would shrink toward zero, as with a single ",
+      "cluster. Use a smaller `cutoff`, or give `time` so that only observations in the same period are linked."
+    )
+  }
+  kernel
+}
+
+# Kernel-weighted share of all pairs of observations that are linked ------------
+.conley_link_share <- function(kernel) {
+  n <- kernel$n
+  if (n < 2L) {
+    return(NA_real_)
+  }
+  total <- 0
+  pr <- kernel$pairs
+  for (rows in kernel$period_rows) {
+    cnt <- tabulate(kernel$loc[rows], nbins = kernel$n_loc)
+    total <- total + sum(cnt * (cnt - 1) / 2)
+    if (length(pr$i)) {
+      total <- total + sum(pr$w * cnt[pr$i] * cnt[pr$j])
+    }
+  }
+  if (!is.null(kernel$serial) && length(kernel$serial$w)) {
+    total <- total + sum(kernel$serial$w)
+  }
+  total / (n * (n - 1) / 2)
 }
 
 # Location pairs l < m within the cutoff and their kernel weights -------------

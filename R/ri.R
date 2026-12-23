@@ -69,7 +69,11 @@
 #'   Defaults to 801 points spanning the 2SLS estimate plus or minus ten
 #'   standard errors.
 #' @param theta_points Number of direct-effect values checked in
-#'   \eqn{[-\delta, \delta]} when `delta > 0`.
+#'   \eqn{[-\delta, \delta]} when `delta > 0`. The p-value is the largest
+#'   over these values; because it need not be monotone in the direct effect,
+#'   it is rechecked on a grid ten times finer at `beta0` and next to the edges
+#'   of the set. It remains a grid maximum, so the reported p-value can be
+#'   slightly below the supremum over the interval.
 #' @param seed Optional seed for the permutations. The global random number
 #'   state is restored afterwards.
 #'
@@ -124,14 +128,18 @@ spliv_ri <- function(formula,
                      theta_points = 21,
                      seed = NULL) {
   scheme <- match.arg(scheme)
-  if (!is.numeric(draws) || length(draws) != 1L || draws < 19) {
-    stop("`draws` must be a number of at least 19.")
+  if (!is.numeric(draws) || length(draws) != 1L || !is.finite(draws) || draws < 19 || draws != round(draws)) {
+    stop("`draws` must be a whole number of at least 19.")
   }
   if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) || delta < 0) {
     stop("`delta` must be a non-negative finite number.")
   }
   if (!is.numeric(level) || length(level) != 1L || level <= 0 || level >= 1) {
     stop("`level` must be between 0 and 1.")
+  }
+  if (!is.numeric(theta_points) || length(theta_points) != 1L || !is.finite(theta_points) ||
+      theta_points < 2 || theta_points != round(theta_points)) {
+    stop("`theta_points` must be a whole number of at least 2.")
   }
   unit_name <- .conley_var_name(unit)
   time_name <- .conley_var_name(time)
@@ -150,7 +158,7 @@ spliv_ri <- function(formula,
     formula = formula, data = data, fe = fe, fe_engine = fe_engine,
     vcov = vcov_arg, cluster = cluster, method = "uci", delta = 0,
     violation_pattern = violation_pattern, scale_instrument = scale_instrument,
-    .prepare_only = TRUE
+    .prepare_only = TRUE, .check_first_stage = FALSE
   )
   ctx <- .ri_context(prepared, data, fe, unit_name, time_name, strata_name, scheme)
 
@@ -179,6 +187,19 @@ spliv_ri <- function(formula,
 
   p_curve <- .ri_pvalues(obs, pieces, beta_grid, theta_grid, exact)
   alpha <- 1 - level
+  if (delta > 0) {
+    # The p-value need not be monotone in theta, so the coarse grid can miss its
+    # maximum. Recheck beta0 and the betas next to the edges of the set on a
+    # grid ten times finer.
+    fine <- seq(-delta, delta, length.out = 10L * (length(theta_grid) - 1L) + 1L)
+    acc <- p_curve > alpha
+    nb <- length(acc)
+    edge <- which(acc != c(acc[-1L], acc[nb]) | acc != c(acc[1L], acc[-nb]))
+    idx <- unique(c(match(beta0, beta_grid),
+                    unlist(lapply(edge, function(i) max(1L, i - 2L):min(nb, i + 2L)))))
+    p_curve[idx] <- pmax(p_curve[idx], .ri_pvalues(obs, pieces, beta_grid[idx], fine, exact))
+    theta_grid <- sort(unique(c(theta_grid, fine)))
+  }
   set <- .ri_intervals(beta_grid, p_curve > alpha)
   p_at_null <- p_curve[match(beta0, beta_grid)]
 

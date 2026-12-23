@@ -1,13 +1,29 @@
 .build_fe_frame <- function(fe_fml, data) {
   if (is.null(fe_fml)) return(NULL)
-  if (!inherits(fe_fml, "formula")) {
+  if (!inherits(fe_fml, "formula") || length(fe_fml) != 2L) {
     stop("`fe` must be a one-sided formula, e.g. ~ gid + ym")
   }
-  fe_df <- stats::model.frame(fe_fml, data = data, na.action = stats::na.pass)
-  if (ncol(fe_df) < 1) {
+  # Terms are separated by `+`; `a^b` is the interaction of a and b, as in
+  # fixest. Each term becomes one fixed-effect dimension.
+  rhs <- paste(deparse(fe_fml[[2L]], width.cutoff = 500L), collapse = " ")
+  terms <- .trim_ws(strsplit(rhs, "+", fixed = TRUE)[[1]])
+  terms <- terms[nzchar(terms)]
+  if (!length(terms)) {
     stop("`fe` did not produce any fixed-effect dimensions.")
   }
-  fe_df
+  env <- environment(fe_fml) %||% parent.frame()
+  fe_df <- lapply(terms, function(term) {
+    parts <- .trim_ws(strsplit(term, "^", fixed = TRUE)[[1]])
+    cols <- lapply(parts, function(part) eval(str2lang(part), data, env))
+    if (length(cols) == 1L) {
+      return(cols[[1L]])
+    }
+    out <- do.call(paste, c(lapply(cols, as.character), sep = "_"))
+    out[Reduce(`|`, lapply(cols, is.na))] <- NA
+    out
+  })
+  names(fe_df) <- terms
+  as.data.frame(fe_df, stringsAsFactors = FALSE, optional = TRUE)
 }
 
 .demean_fixest <- function(y, X, Z, W = NULL, fe_fml, data) {
@@ -31,7 +47,7 @@
   if (is.null(fe_list) || length(fe_list) == 0) {
     stop("`fe_list` must contain at least one fixed-effect id.")
   }
-  fl <- as.data.frame(fe_list, stringsAsFactors = FALSE)
+  fl <- as.data.frame(lapply(fe_list, function(f) factor(f)), stringsAsFactors = FALSE)
 
   items <- list(y = as.numeric(y), X = as.matrix(X), Z = as.matrix(Z))
   if (!is.null(W)) {

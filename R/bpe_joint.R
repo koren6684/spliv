@@ -52,9 +52,16 @@
   .bpe_require_confirmatory_design(design)
 
   data_cc <- data[parsed$keep, , drop = FALSE]
-  s_eval <- bpe_eval_subset(design, data_cc)
-  eval_warnings <- attr(s_eval, "bpe_warnings", exact = TRUE) %||% character(0)
-  s <- as.logical(s_eval)
+  if (".spliv_bpe_subset" %in% names(data_cc)) {
+    s <- as.logical(data_cc[[".spliv_bpe_subset"]])
+    eval_warnings <- character(0)
+    if (all(s)) stop("BPE subset `", design$name, "` selected all observations.")
+    if (!any(s)) stop("BPE subset `", design$name, "` selected no observations.")
+  } else {
+    s_eval <- bpe_eval_subset(design, data_cc)
+    eval_warnings <- attr(s_eval, "bpe_warnings", exact = TRUE) %||% character(0)
+    s <- as.logical(s_eval)
+  }
   outside <- as.numeric(!s)
 
   X <- parsed$X
@@ -341,7 +348,20 @@
   beta_full <- iv_full$beta[jx]
   se_full <- sqrt(iv_full$vcov[jx, jx])
 
-  ratio_ci <- sort((pi_S + c(-1, 1) * q * se_pi_S) / pi_full)
+  # Delta-method interval for pi_S / pi_full, with the covariance of the two
+  # first stages from their influence functions on the same rows
+  ratio <- pi_S / pi_full
+  se_fs_full <- sqrt(fs_full$vcov["x", "x"])
+  infl <- function(M, x, j) {
+    Minv <- solve(crossprod(M))
+    e <- as.numeric(x - M %*% (Minv %*% crossprod(M, x)))
+    as.numeric(M %*% Minv[, j]) * e
+  }
+  psi <- cbind(infl(Z, x, j_z), infl(o$Z, as.numeric(o$X[, x_name]), oz))
+  C <- .dep_cross(psi, psi, if (identical(vcov, "iid")) "hc1" else vcov, cluster_id)
+  rho <- if (all(diag(C) > 0)) C[1, 2] / sqrt(C[1, 1] * C[2, 2]) else 0
+  se_ratio <- sqrt(max(0, se_pi_S^2 + ratio^2 * se_fs_full^2 - 2 * ratio * rho * se_pi_S * se_fs_full)) / abs(pi_full)
+  ratio_ci <- ratio + c(-1, 1) * q * se_ratio
 
   # Eligibility: pre-specification, sizes, clusters, and instrument variation.
   # The first-stage F is reported, not used as a cutoff; weak designs get a

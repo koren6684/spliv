@@ -54,7 +54,10 @@ weighted mean of the scaled pattern, \eqn{w = \sum_i \tilde z_i^2 d_i /
 on fixed effects and controls. With one instrument, a patterned direct
 effect of \code{delta} moves the treatment estimate as much as a uniform direct
 effect of \code{w * delta}, so patterned and uniform tipping points differ by
-roughly a factor of \code{1 / w}.}
+roughly a factor of \code{1 / w}. The weight describes the shift in the
+estimate; UCI intervals also depend on how the pattern changes the
+standard error, so it guides the comparison of intervals without making
+them equal.}
 
 \item{center}{Logical; if \code{TRUE}, subtracts the estimation-sample mean before
 normalization.}

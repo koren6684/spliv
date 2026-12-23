@@ -494,6 +494,16 @@ bpe_explore_subsets <- function(data,
                                       min_n_S = NULL,
                                       min_varZ_S = NULL,
                                       return_all = TRUE) {
+  # Seed locally and restore the caller's random state on exit
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) {
+    old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+    on.exit(assign(".Random.seed", old_seed, envir = globalenv()), add = TRUE)
+  } else {
+    on.exit(if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+      rm(".Random.seed", envir = globalenv())
+    }, add = TRUE)
+  }
   set.seed(as.integer(seed))
 
   if (inherits(spec, "formula")) {
