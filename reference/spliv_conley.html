@@ -15,7 +15,7 @@ when lag &amp;gt; 0, within the same unit across up to lag periods."></head><bod
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,7 +59,7 @@ when <code>lag &gt; 0</code>, within the same unit across up to <code>lag</code>
 <span>  <span class="va">lat</span>,</span>
 <span>  <span class="va">lon</span>,</span>
 <span>  <span class="va">cutoff</span>,</span>
-<span>  kernel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"uniform"</span>, <span class="st">"bartlett"</span><span class="op">)</span>,</span>
+<span>  kernel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bartlett"</span>, <span class="st">"uniform"</span><span class="op">)</span>,</span>
 <span>  unit <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  time <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  lag <span class="op">=</span> <span class="fl">0</span>,</span>
@@ -82,8 +82,10 @@ are projected coordinates (northing and easting) in kilometers.</p></dd>
 
 
 <dt id="arg-kernel">kernel<a class="anchor" aria-label="anchor" href="#arg-kernel"></a></dt>
-<dd><p>Spatial kernel: <code>"uniform"</code> (weight 1 within the cutoff) or
-<code>"bartlett"</code> (weight <code>1 - d / cutoff</code>).</p></dd>
+<dd><p>Spatial kernel: <code>"bartlett"</code> (default; weight <code>1 - d / cutoff</code>)
+or <code>"uniform"</code> (weight 1 within the cutoff). The uniform kernel more often
+gives a covariance matrix that is not positive semidefinite, which spliv
+then repairs. The default was <code>"uniform"</code> before spliv 0.3.2.</p></dd>
 
 
 <dt id="arg-unit-time">unit, time<a class="anchor" aria-label="anchor" href="#arg-unit-time"></a></dt>
@@ -132,7 +134,7 @@ the National Academy of Sciences</em>, 107(35), 15367-15372.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">cv</span> <span class="op">&lt;-</span> <span class="fu">spliv_conley</span><span class="op">(</span><span class="op">~</span> <span class="va">lat</span>, <span class="op">~</span> <span class="va">lon</span>, cutoff <span class="op">=</span> <span class="fl">500</span>, unit <span class="op">=</span> <span class="op">~</span> <span class="va">id</span>, time <span class="op">=</span> <span class="op">~</span> <span class="va">year</span>, lag <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cv</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Conley covariance: uniform kernel, 500 km cutoff, haversine distance</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Conley covariance: bartlett kernel, 500 km cutoff, haversine distance</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   coordinates: lat / lon ; periods: year </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   serial correlation within id up to 2 periods (Bartlett)</span>
 </code></pre></div>

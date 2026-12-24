@@ -83,6 +83,7 @@ set.seed(5)
 d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci",
   delta_grid = c(0, 0.1), vcov = "hc1")
+#> Warning: Weak first stage: F = 0.611 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.
 head(p)
 #>          term delta method  estimate    conf.low conf.high    conf_low
 #> 1 (Intercept)   0.0    uci  0.108665  -0.4663013 0.6836313  -0.4663013

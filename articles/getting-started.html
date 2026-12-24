@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -123,11 +123,12 @@ larger.</p>
 <span><span class="co">#&gt; [1] 0.9217414</span></span></code></pre></div>
 <p>The effective weight says how much the pattern moves the estimate
 relative to a uniform direct effect of the same <code>delta</code>. With
-one instrument, a pattern with effective weight <code>w</code> is
-equivalent to a uniform direct effect of <code>w * delta</code>. Under
-the default <code>normalize = "mean_abs"</code>, <code>delta</code> is
-the average direct effect; under <code>normalize = "max_abs"</code>, it
-is the direct effect where the pattern peaks;
+one instrument, a pattern with effective weight <code>w</code> moves the
+estimate as much as a uniform direct effect of <code>w * delta</code>;
+the intervals differ because the standard errors do. Under the default
+<code>normalize = "mean_abs"</code>, <code>delta</code> is the average
+direct effect; under <code>normalize = "max_abs"</code>, it is the
+direct effect where the pattern peaks;
 <code>normalize = "effective"</code> sets <code>w = 1</code>, so
 patterns can be compared at the same effective violation.</p>
 </div>
@@ -256,7 +257,7 @@ all units and inverts the studentized Anderson-Rubin statistic.</p>
 <span><span class="va">cv</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/spliv_conley.html">spliv_conley</a></span><span class="op">(</span><span class="op">~</span> <span class="va">lat</span>, <span class="op">~</span> <span class="va">lon</span>, cutoff <span class="op">=</span> <span class="fl">300</span>, unit <span class="op">=</span> <span class="op">~</span> <span class="va">id</span>, time <span class="op">=</span> <span class="op">~</span> <span class="va">year</span>, lag <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/spliv.html">spliv</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">p</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">id</span> <span class="op">+</span> <span class="va">year</span>, vcov <span class="op">=</span> <span class="va">cv</span>, method <span class="op">=</span> <span class="st">"ltz"</span>, delta <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span>
 <span><span class="co">#&gt;   term  estimate  std.error  conf.low conf.high</span></span>
-<span><span class="co">#&gt; 1    x 0.4725785 0.07293897 0.3296208 0.6155363</span></span>
+<span><span class="co">#&gt; 1    x 0.4725785 0.07311555 0.3292747 0.6158824</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/spliv_ri.html">spliv_ri</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">p</span>, unit <span class="op">=</span> <span class="op">~</span> <span class="va">id</span>, time <span class="op">=</span> <span class="op">~</span> <span class="va">year</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">id</span> <span class="op">+</span> <span class="va">year</span>,</span>
 <span>         vcov <span class="op">=</span> <span class="va">cv</span>, draws <span class="op">=</span> <span class="fl">199</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
@@ -264,7 +265,7 @@ all units and inverts the studentized Anderson-Rubin statistic.</p>
 <span><span class="co">#&gt;   treatment: x   instrument: z   covariance: conley </span></span>
 <span><span class="co">#&gt;   2SLS estimate: 0.4726 </span></span>
 <span><span class="co">#&gt;   p-value for beta = 0 : 0.005 </span></span>
-<span><span class="co">#&gt;   95% randomization-inference set: [0.3176, 0.6987]</span></span></code></pre></div>
+<span><span class="co">#&gt;   95% randomization-inference set: [0.3136, 0.6755]</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="confirmatory-bpe-design-and-transport-sensitivity">Confirmatory BPE design and transport sensitivity<a class="anchor" aria-label="anchor" href="#confirmatory-bpe-design-and-transport-sensitivity"></a>
@@ -296,7 +297,7 @@ outside the subset.</p>
 <span><span class="co">#&gt; BPE design: Theory-defined inactive subset (nuisance: by_subset) </span></span>
 <span><span class="co">#&gt;   observations in subset / outside: 120 / 120 </span></span>
 <span><span class="co">#&gt;   first stage in subset: -0.06007 [-0.2633, 0.1432] ; outside: 0.9782 ; full sample: 0.3873 </span></span>
-<span><span class="co">#&gt;   subset first stage as a share of the full-sample first stage: [-0.6798, 0.3696] </span></span>
+<span><span class="co">#&gt;   subset first stage as a share of the full-sample first stage: [-0.7285, 0.4183] </span></span>
 <span><span class="co">#&gt;   first-stage F for the subset difference: 52.66 </span></span>
 <span><span class="co">#&gt;   Anderson-Rubin interval: [1.09, 1.649] </span></span>
 <span><span class="co">#&gt;   BPE eligibility checks passed.</span></span>

@@ -78,7 +78,10 @@ spliv_pattern(
   residualized on fixed effects and controls. With one instrument, a
   patterned direct effect of `delta` moves the treatment estimate as
   much as a uniform direct effect of `w * delta`, so patterned and
-  uniform tipping points differ by roughly a factor of `1 / w`.
+  uniform tipping points differ by roughly a factor of `1 / w`. The
+  weight describes the shift in the estimate; UCI intervals also depend
+  on how the pattern changes the standard error, so it guides the
+  comparison of intervals without making them equal.
 
 - center:
 

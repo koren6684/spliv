@@ -63,8 +63,9 @@ patterned_uci$violation_pattern$effective_weight
 
 The effective weight says how much the pattern moves the estimate
 relative to a uniform direct effect of the same `delta`. With one
-instrument, a pattern with effective weight `w` is equivalent to a
-uniform direct effect of `w * delta`. Under the default
+instrument, a pattern with effective weight `w` moves the estimate as
+much as a uniform direct effect of `w * delta`; the intervals differ
+because the standard errors do. Under the default
 `normalize = "mean_abs"`, `delta` is the average direct effect; under
 `normalize = "max_abs"`, it is the direct effect where the pattern
 peaks; `normalize = "effective"` sets `w = 1`, so patterns can be
@@ -206,7 +207,7 @@ p$y <- 0.5 * p$x + rnorm(nrow(p))
 cv <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 2)
 spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)$estimates
 #>   term  estimate  std.error  conf.low conf.high
-#> 1    x 0.4725785 0.07293897 0.3296208 0.6155363
+#> 1    x 0.4725785 0.07311555 0.3292747 0.6158824
 
 spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
          vcov = cv, draws = 199, seed = 1)
@@ -214,7 +215,7 @@ spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
 #>   treatment: x   instrument: z   covariance: conley 
 #>   2SLS estimate: 0.4726 
 #>   p-value for beta = 0 : 0.005 
-#>   95% randomization-inference set: [0.3176, 0.6987]
+#>   95% randomization-inference set: [0.3136, 0.6755]
 ```
 
 ## Confirmatory BPE design and transport sensitivity
@@ -248,7 +249,7 @@ validation
 #> BPE design: Theory-defined inactive subset (nuisance: by_subset) 
 #>   observations in subset / outside: 120 / 120 
 #>   first stage in subset: -0.06007 [-0.2633, 0.1432] ; outside: 0.9782 ; full sample: 0.3873 
-#>   subset first stage as a share of the full-sample first stage: [-0.6798, 0.3696] 
+#>   subset first stage as a share of the full-sample first stage: [-0.7285, 0.4183] 
 #>   first-stage F for the subset difference: 52.66 
 #>   Anderson-Rubin interval: [1.09, 1.649] 
 #>   BPE eligibility checks passed.

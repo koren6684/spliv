@@ -74,7 +74,8 @@ baseline$estimates
 Union-of-confidence-intervals (UCI) sensitivity allows the excluded
 instrument’s direct effect to vary over a bounded interval. On the
 default scale, `delta` is an outcome-unit direct effect for a
-one-residual-SD shift in the instrument.
+one-residual-SD shift in the instrument. With several excluded
+instruments, `delta` relaxes each of them.
 
 ``` r
 
@@ -101,8 +102,9 @@ sensitivity.
 Every patterned fit reports the pattern’s effective weight: how much the
 pattern moves the estimate relative to a uniform direct effect of the
 same `delta`. With one instrument, a pattern with effective weight `w`
-is equivalent to a uniform direct effect of `w * delta`, so patterned
-tipping points are close to the uniform tipping point divided by `w`.
+moves the estimate as much as a uniform direct effect of `w * delta`, so
+patterned tipping points are close to the uniform tipping point divided
+by `w` (the standard errors differ, so the intervals are not identical).
 Under the default `normalize = "mean_abs"`, `delta` is the average
 direct effect; under `normalize = "max_abs"`, it is the direct effect
 where the pattern peaks and `w` can be small; `normalize = "effective"`
@@ -212,8 +214,11 @@ the same period and within a unit across periods (Conley 1999; Hsiang
 [`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md),
 [`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md),
 and
-[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md),
-including BPE designs.
+[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md).
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) and
+the sensitivity functions accept it with BPE designs;
+[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
+does not support BPE designs.
 
 [`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
 tests the treatment effect by shuffling the instrument: whole years

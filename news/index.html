@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,51 @@
       <small>Source: <a href="https://github.com/koren6684/spliv/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.2" id="spliv-032">spliv 0.3.2<a class="anchor" aria-label="anchor" href="#spliv-032"></a></h2>
+<p>This release fixes the remaining defects from the independent audit of 0.3.0, except the S3 methods and printing pass, which is planned for 0.4.0.</p>
+<div class="section level3">
+<h3 id="changes-in-defaults-and-units-0-3-2">Changes in defaults and units<a class="anchor" aria-label="anchor" href="#changes-in-defaults-and-units-0-3-2"></a></h3>
+<ul><li>
+<code><a href="../reference/spliv_conley.html">spliv_conley()</a></code> now uses the Bartlett kernel by default. The uniform kernel more often gives a covariance matrix that is not positive semidefinite. Use <code>kernel = "uniform"</code> for the earlier default.</li>
+<li>
+<code>delta</code> now relaxes every excluded instrument, in UCI and LTZ, so results no longer depend on the order of the instruments. In 0.3.0 it relaxed only the first instrument listed, and LTZ with <code>delta</code> required one instrument. Use <code>grid$inst</code> to relax some instruments only.</li>
+<li>An explicit LTZ <code>prior</code> now covers the excluded instruments only, per residual SD of each instrument (raw with <code>scale_instrument = "none"</code>), as a patterned prior does; a scalar prior is accepted. A prior in the earlier layout (every column of Z, raw units) gives an error that explains the change; priors from the deprecated <code><a href="../reference/sp_prior_ltz.html">sp_prior_ltz()</a></code> still work.</li>
+<li>
+<code>grid$gmin</code> and <code>grid$gmax</code> are now in the units of <code>delta</code> without a pattern as well as with one. <code>fit$grid$gamma_min</code> and <code>gamma_max</code> report the bounds on the raw coefficients.</li>
+<li>The instruments follow the outcome equation’s intercept, so <code>y ~ x - 1 | z</code> fits the same estimator as fixest and <code>AER::ivreg(y ~ x - 1 | z - 1)</code>. In 0.3.0 the intercept was added to the instruments only.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="fixes-0-3-2">Fixes<a class="anchor" aria-label="anchor" href="#fixes-0-3-2"></a></h3>
+<ul><li>Collinear controls are dropped with a warning, as in fixest; a collinear or absorbed treatment or excluded instrument is an error that names it, and an under-identified model (fewer excluded instruments than treatments) is an error. Constant and absorbed columns are detected with tolerances relative to each column’s scale, so a variable’s units no longer decide whether it is kept. In 0.3.0 small-scale regressors and absorbed treatments vanished from the output silently.</li>
+<li>
+<code>fe = ~ a^b</code> adds the interaction of <code>a</code> and <code>b</code> as one fixed effect.</li>
+<li>
+<code>fe_engine = "lfe"</code> accepts integer and character ids.</li>
+<li>A cluster vector with one value per row of <code>data</code> is handled like a cluster formula: rows with a missing id are dropped, and the ids follow the rows kept. <code>cluster</code> without <code>vcov = "cluster"</code> now warns.</li>
+<li>
+<code>grid$steps = 1</code> and <code>steps = 0</code> no longer give wrong intervals: the UCI grid always contains the corners of the violation box, and <code>steps</code> must be a positive whole number. <code>grid$level</code> must be between 0 and 1.</li>
+<li>UCI and LTZ fits report <code>fit$first_stage</code>, the first-stage F statistic with the fit’s variance, and warn when it is below 10.</li>
+<li>
+<code><a href="../reference/spliv_conley.html">spliv_conley()</a></code> errors when the kernel links nearly every pair of observations, which would shrink the standard errors toward zero as with a single cluster.</li>
+<li>
+<code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code> works with its default <code>method</code>, computes the UCI closed-form terms once per path instead of at every <code>delta</code>, and records why a row is missing in its <code>error</code> column.</li>
+<li>BPE: eligibility is enforced by surfaces and exact tipping points; subset formulas are evaluated where they were written, so a local variable works and a global one of the same name is no longer used; a logical subset vector lines up with <code>data</code> when rows are dropped; rows with a missing subset value are dropped instead of joining the comparison group; the interval for the subset’s first stage as a share of the full-sample first stage accounts for the uncertainty in both; and (nearly) equal first stages return the Anderson-Rubin set instead of a singular-matrix error.</li>
+<li>
+<code><a href="../reference/spliv.html">spliv()</a></code> validates the BPE thresholds; <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code> validates <code>draws</code> and <code>theta_points</code>, and with <code>delta &gt; 0</code> rechecks the p-value on a finer grid of direct effects at <code>beta0</code> and next to the edges of the set.</li>
+<li>
+<code><a href="../reference/bpe_explore_subsets.html">bpe_explore_subsets()</a></code> restores the global random-number state.</li>
+<li>
+<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows the number of observations, the standard errors, <code>delta</code> and the first-stage F, and, for <code>method = "bpe"</code> with <code>delta &gt; 0</code>, the prior on the transport violation.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-0-3-2">Documentation<a class="anchor" aria-label="anchor" href="#documentation-0-3-2"></a></h3>
+<ul><li>
+<code><a href="../reference/spliv.html">?spliv</a></code> documents the prior layout and units, the grid units, the treatment of several instruments, the intercept rule, cluster inputs and the supported fixed-effect syntax.</li>
+<li>The effective weight of a pattern is described as moving the estimate as much as a uniform direct effect, not as an equivalence of intervals.</li>
+<li>DESCRIPTION and README describe both randomization schemes, and README no longer says that <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code> supports BPE designs.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.1" id="spliv-031">spliv 0.3.1<a class="anchor" aria-label="anchor" href="#spliv-031"></a></h2>
 <p>This release fixes three defects found in an independent audit of 0.3.0. Each returned a wrong number without a warning.</p>

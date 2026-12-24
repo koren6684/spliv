@@ -17,7 +17,7 @@ spliv_conley(
   lat,
   lon,
   cutoff,
-  kernel = c("uniform", "bartlett"),
+  kernel = c("bartlett", "uniform"),
   unit = NULL,
   time = NULL,
   lag = 0,
@@ -39,8 +39,11 @@ spliv_conley(
 
 - kernel:
 
-  Spatial kernel: `"uniform"` (weight 1 within the cutoff) or
-  `"bartlett"` (weight `1 - d / cutoff`).
+  Spatial kernel: `"bartlett"` (default; weight `1 - d / cutoff`) or
+  `"uniform"` (weight 1 within the cutoff). The uniform kernel more
+  often gives a covariance matrix that is not positive semidefinite,
+  which spliv then repairs. The default was `"uniform"` before spliv
+  0.3.2.
 
 - unit, time:
 
@@ -89,7 +92,7 @@ of the National Academy of Sciences*, 107(35), 15367-15372.
 ``` r
 cv <- spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ id, time = ~ year, lag = 2)
 cv
-#> Conley covariance: uniform kernel, 500 km cutoff, haversine distance
+#> Conley covariance: bartlett kernel, 500 km cutoff, haversine distance
 #>   coordinates: lat / lon ; periods: year 
 #>   serial correlation within id up to 2 periods (Bartlett)
 ```

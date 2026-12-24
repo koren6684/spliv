@@ -51,6 +51,7 @@ Invisibly returns the plotted input.
 set.seed(7)
 d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci", delta_grid = c(0, 0.1))
+#> Warning: Weak first stage: F = 0.115 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.
 plot_sp_sensitivity(p, term = "x")
 #> Warning: `plot_sp_sensitivity()` is deprecated as of spliv 0.3.0 and will be removed in the next release. Use `plot()` instead.
 ```

@@ -69,4 +69,7 @@ sp_prior_ltz(y ~ x | z, d, inst_vary = "z", sd = 0.1)
 #> $inst_names
 #> [1] "(Intercept)" "z"          
 #> 
+#> $raw
+#> [1] TRUE
+#> 
 ```

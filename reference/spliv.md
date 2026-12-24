@@ -36,7 +36,11 @@ spliv(
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
   both sides, for example `y ~ x + w | z + w`. The outcome may be a
   transformation such as `log(y)`; rows where it is not finite are
-  dropped with a message.
+  dropped with a message. The instruments follow the outcome equation's
+  intercept: `y ~ x - 1 | z` fits no intercept in either equation. A
+  control collinear with other controls or the fixed effects is dropped
+  with a warning; a treatment or excluded instrument that is collinear,
+  or that the fixed effects absorb, is an error.
 
 - data:
 
@@ -44,7 +48,9 @@ spliv(
 
 - fe:
 
-  Optional one-sided formula of fixed effects.
+  Optional one-sided formula of fixed effects, such as `~ unit + year`.
+  `a^b` adds the interaction of `a` and `b` as one fixed effect, as in
+  fixest. Other fixest syntax (varying slopes) is not supported.
 
 - fe_engine:
 
@@ -60,7 +66,10 @@ spliv(
 
 - cluster:
 
-  Cluster ids or one-sided formula, required when `vcov = "cluster"`.
+  One-sided formula naming the cluster variable (`~ state`), or a vector
+  with one cluster id per row of `data`. Rows with a missing cluster id
+  are dropped. Required when `vcov = "cluster"` and ignored, with a
+  warning, otherwise. Multiway clustering is not supported.
 
 - method:
 
@@ -69,19 +78,28 @@ spliv(
 
 - prior:
 
-  Optional prior list with `mu` and `Omega` (or `omega`) for LTZ. When
-  `violation_pattern` is supplied, patterned LTZ currently requires a
-  scalar prior over the pattern coefficient.
+  Optional LTZ prior, a list with `mu` and `Omega` (or `omega`) for the
+  direct effects of the excluded instruments, in the units of `delta`:
+  per residual SD of each instrument, or raw with
+  `scale_instrument = "none"`. A scalar `mu` applies to every excluded
+  instrument; `Omega` may be a scalar, a vector of variances or a square
+  matrix with one row per excluded instrument. With `violation_pattern`,
+  the prior is over the scalar pattern coefficient. Before spliv 0.3.2
+  an explicit prior covered every column of Z in raw units; that layout
+  now gives an error that explains the change.
 
 - delta:
 
-  Optional non-negative scalar sensitivity magnitude. With
+  Optional non-negative sensitivity magnitude. With
   `scale_instrument = "residual_sd"`, delta is the direct outcome effect
-  of a one-residual-SD instrument shift. With
+  of a one-residual-SD shift in an instrument. With
   `scale_instrument = "none"`, it is the raw direct-effect coefficient.
-  For UCI, delta supplies symmetric bounds `[-delta, +delta]`; for LTZ
-  without an explicit prior, it is the standard deviation of a zero-mean
-  normal direct-effect prior.
+  Every excluded instrument is relaxed, so the results do not depend on
+  the order of the instruments; give one value per instrument to relax
+  them by different amounts, or name some in `grid$inst`. For UCI, delta
+  gives the bounds `[-delta, +delta]` on each instrument's direct
+  effect; for LTZ without an explicit prior, it is the standard
+  deviation of a zero-mean normal prior on each.
 
 - violation_pattern:
 
@@ -146,12 +164,25 @@ spliv(
 
 - grid:
 
-  List controlling UCI bounds or other tuning parameters. For scalar
-  UCI, if `grid$delta` is supplied and `grid$gmin`/`grid$gmax` are
-  omitted, the package interprets `delta` as a direct-effect bound of
-  `[-delta, +delta]` under the chosen `scale_instrument`. When
-  `violation_pattern` is supplied, `grid$delta` instead refers to theta
-  bounds over the pattern-scaled direct effect.
+  List of UCI settings and the confidence level:
+
+  - `level`: confidence level, between 0 and 1 (default 0.95).
+
+  - `inst`: the excluded instruments to relax (default: all).
+
+  - `delta`, or `gmin` and `gmax`: the bounds on each relaxed
+    instrument's direct effect, in the units of `delta` (per residual
+    SD, or raw with `scale_instrument = "none"`). Before spliv 0.3.2,
+    `gmin` and `gmax` were in raw units without a pattern. The bounds
+    actually applied to the raw coefficients are returned in
+    `fit$grid$gamma_min` and `gamma_max`.
+
+  - `steps`: grid points per instrument. The UCI bounds are exact
+    whatever the value, because the closed form evaluates the corners of
+    the box.
+
+  With `violation_pattern`, `delta`, `gmin` and `gmax` bound the pattern
+  coefficient instead.
 
 ## Value
 
@@ -179,6 +210,13 @@ and cluster standard errors marginally larger. Conley standard errors
 (see
 [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md))
 have no small-sample correction. Critical values are normal.
+
+**First stage.** UCI and LTZ fits report `fit$first_stage`, the F
+statistic for the excluded instruments in each treatment's first stage,
+computed with the fit's variance. Below 10, spliv warns: UCI and LTZ
+intervals assume a strong first stage, while the Anderson-Rubin test in
+[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md)
+does not.
 
 `spliv` implements patterned sensitivity analysis for exclusion
 violations in IV designs with fixed effects or other residualization
@@ -236,6 +274,7 @@ residual instrument variation, not on the F statistic.
 set.seed(1)
 d <- data.frame(y = rnorm(60), x = rnorm(60), z = rnorm(60), w = rnorm(60))
 fit <- spliv(y ~ x + w | z + w, d)
+#> Warning: Weak first stage: F = 0.257 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.
 fit$estimates
 #>          term   conf.low conf.high
 #> 1 (Intercept) -0.3439308 0.6159157

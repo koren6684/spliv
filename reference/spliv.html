@@ -9,7 +9,7 @@ fixed-effect or residualized IV designs."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -77,7 +77,11 @@ fixed-effect or residualized IV designs.</p>
 <dd><p>IV formula <code>y ~ X | Z</code>. Ordinary exogenous controls must
 appear on both sides, for example <code>y ~ x + w | z + w</code>. The outcome may be
 a transformation such as <code>log(y)</code>; rows where it is not finite are dropped
-with a message.</p></dd>
+with a message. The instruments follow the outcome equation's intercept:
+<code>y ~ x - 1 | z</code> fits no intercept in either equation. A control collinear
+with other controls or the fixed effects is dropped with a warning; a
+treatment or excluded instrument that is collinear, or that the fixed
+effects absorb, is an error.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -85,7 +89,10 @@ with a message.</p></dd>
 
 
 <dt id="arg-fe">fe<a class="anchor" aria-label="anchor" href="#arg-fe"></a></dt>
-<dd><p>Optional one-sided formula of fixed effects.</p></dd>
+<dd><p>Optional one-sided formula of fixed effects, such as
+<code>~ unit + year</code>. <code>a^b</code> adds the interaction of <code>a</code> and <code>b</code> as one fixed
+effect, as in fixest. Other fixest syntax (varying slopes) is not
+supported.</p></dd>
 
 
 <dt id="arg-fe-engine">fe_engine<a class="anchor" aria-label="anchor" href="#arg-fe-engine"></a></dt>
@@ -100,7 +107,10 @@ corrections.</p></dd>
 
 
 <dt id="arg-cluster">cluster<a class="anchor" aria-label="anchor" href="#arg-cluster"></a></dt>
-<dd><p>Cluster ids or one-sided formula, required when <code>vcov = "cluster"</code>.</p></dd>
+<dd><p>One-sided formula naming the cluster variable (<code>~ state</code>),
+or a vector with one cluster id per row of <code>data</code>. Rows with a missing
+cluster id are dropped. Required when <code>vcov = "cluster"</code> and ignored, with
+a warning, otherwise. Multiway clustering is not supported.</p></dd>
 
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
@@ -109,18 +119,27 @@ conventional UCI analysis.</p></dd>
 
 
 <dt id="arg-prior">prior<a class="anchor" aria-label="anchor" href="#arg-prior"></a></dt>
-<dd><p>Optional prior list with <code>mu</code> and <code>Omega</code> (or <code>omega</code>) for LTZ.
-When <code>violation_pattern</code> is supplied, patterned LTZ currently requires a
-scalar prior over the pattern coefficient.</p></dd>
+<dd><p>Optional LTZ prior, a list with <code>mu</code> and <code>Omega</code> (or <code>omega</code>)
+for the direct effects of the excluded instruments, in the units of
+<code>delta</code>: per residual SD of each instrument, or raw with
+<code>scale_instrument = "none"</code>. A scalar <code>mu</code> applies to every excluded
+instrument; <code>Omega</code> may be a scalar, a vector of variances or a square
+matrix with one row per excluded instrument. With <code>violation_pattern</code>, the
+prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
+explicit prior covered every column of Z in raw units; that layout now
+gives an error that explains the change.</p></dd>
 
 
 <dt id="arg-delta">delta<a class="anchor" aria-label="anchor" href="#arg-delta"></a></dt>
-<dd><p>Optional non-negative scalar sensitivity magnitude. With
+<dd><p>Optional non-negative sensitivity magnitude. With
 <code>scale_instrument = "residual_sd"</code>, delta is the direct outcome effect of
-a one-residual-SD instrument shift. With <code>scale_instrument = "none"</code>, it
-is the raw direct-effect coefficient. For UCI, delta supplies symmetric
-bounds <code>[-delta, +delta]</code>; for LTZ without an explicit prior, it is the
-standard deviation of a zero-mean normal direct-effect prior.</p></dd>
+a one-residual-SD shift in an instrument. With <code>scale_instrument = "none"</code>,
+it is the raw direct-effect coefficient. Every excluded instrument is
+relaxed, so the results do not depend on the order of the instruments;
+give one value per instrument to relax them by different amounts, or name
+some in <code>grid$inst</code>. For UCI, delta gives the bounds <code>[-delta, +delta]</code>
+on each instrument's direct effect; for LTZ without an explicit prior, it
+is the standard deviation of a zero-mean normal prior on each.</p></dd>
 
 
 <dt id="arg-violation-pattern">violation_pattern<a class="anchor" aria-label="anchor" href="#arg-violation-pattern"></a></dt>
@@ -181,12 +200,17 @@ of <code>"na"</code> (default) to return NA estimates, or <code>"error"</code> t
 
 
 <dt id="arg-grid">grid<a class="anchor" aria-label="anchor" href="#arg-grid"></a></dt>
-<dd><p>List controlling UCI bounds or other tuning parameters. For
-scalar UCI, if <code>grid$delta</code> is supplied and
-<code>grid$gmin</code>/<code>grid$gmax</code> are omitted, the package interprets <code>delta</code> as a
-direct-effect bound of <code>[-delta, +delta]</code> under the chosen
-<code>scale_instrument</code>. When <code>violation_pattern</code> is supplied, <code>grid$delta</code>
-instead refers to theta bounds over the pattern-scaled direct effect.</p></dd>
+<dd><p>List of UCI settings and the confidence level:</p><ul><li><p><code>level</code>: confidence level, between 0 and 1 (default 0.95).</p></li>
+<li><p><code>inst</code>: the excluded instruments to relax (default: all).</p></li>
+<li><p><code>delta</code>, or <code>gmin</code> and <code>gmax</code>: the bounds on each relaxed instrument's
+direct effect, in the units of <code>delta</code> (per residual SD, or raw with
+<code>scale_instrument = "none"</code>). Before spliv 0.3.2, <code>gmin</code> and <code>gmax</code> were
+in raw units without a pattern. The bounds actually applied to the raw
+coefficients are returned in <code>fit$grid$gamma_min</code> and <code>gamma_max</code>.</p></li>
+<li><p><code>steps</code>: grid points per instrument. The UCI bounds are exact whatever
+the value, because the closed form evaluates the corners of the box.</p></li>
+</ul><p>With <code>violation_pattern</code>, <code>delta</code>, <code>gmin</code> and <code>gmax</code> bound the pattern
+coefficient instead.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -211,6 +235,11 @@ case. Fixed-effect singletons are kept (fixest drops them by default); they
 leave the estimates unchanged and make HC1 and cluster standard errors
 marginally larger. Conley standard errors (see <code><a href="spliv_conley.html">spliv_conley()</a></code>) have no
 small-sample correction. Critical values are normal.</p>
+<p><strong>First stage.</strong> UCI and LTZ fits report <code>fit$first_stage</code>, the F
+statistic for the excluded instruments in each treatment's first stage,
+computed with the fit's variance. Below 10, spliv warns: UCI and LTZ
+intervals assume a strong first stage, while the Anderson-Rubin test in
+<code><a href="spliv_ri.html">spliv_ri()</a></code> does not.</p>
 <p><code>spliv</code> implements patterned sensitivity analysis for exclusion violations in
 IV designs with fixed effects or other residualization steps. Researchers can
 supply a theoretically motivated <code><a href="spliv_pattern.html">spliv_pattern()</a></code> object to specify where
@@ -260,6 +289,7 @@ variation, not on the F statistic.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">60</span><span class="op">)</span>, x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">60</span><span class="op">)</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">60</span><span class="op">)</span>, w <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">60</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">spliv</span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="va">w</span> <span class="op">|</span> <span class="va">z</span> <span class="op">+</span> <span class="va">w</span>, <span class="va">d</span><span class="op">)</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Weak first stage: F = 0.257 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.</span>
 <span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">estimates</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          term   conf.low conf.high</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 (Intercept) -0.3439308 0.6159157</span>

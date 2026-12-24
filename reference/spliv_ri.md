@@ -44,7 +44,11 @@ spliv_ri(
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
   both sides, for example `y ~ x + w | z + w`. The outcome may be a
   transformation such as `log(y)`; rows where it is not finite are
-  dropped with a message.
+  dropped with a message. The instruments follow the outcome equation's
+  intercept: `y ~ x - 1 | z` fits no intercept in either equation. A
+  control collinear with other controls or the fixed effects is dropped
+  with a warning; a treatment or excluded instrument that is collinear,
+  or that the fixed effects absorb, is an error.
 
 - data:
 
@@ -75,7 +79,9 @@ spliv_ri(
 
 - fe:
 
-  Optional one-sided formula of fixed effects.
+  Optional one-sided formula of fixed effects, such as `~ unit + year`.
+  `a^b` adds the interaction of `a` and `b` as one fixed effect, as in
+  fixest. Other fixest syntax (varying slopes) is not supported.
 
 - fe_engine:
 
@@ -92,7 +98,10 @@ spliv_ri(
 
 - cluster:
 
-  Cluster ids or one-sided formula, required when `vcov = "cluster"`.
+  One-sided formula naming the cluster variable (`~ state`), or a vector
+  with one cluster id per row of `data`. Rows with a missing cluster id
+  are dropped. Required when `vcov = "cluster"` and ignored, with a
+  warning, otherwise. Multiway clustering is not supported.
 
 - draws:
 
@@ -135,7 +144,11 @@ spliv_ri(
 - theta_points:
 
   Number of direct-effect values checked in \\\[-\delta, \delta\]\\ when
-  `delta > 0`.
+  `delta > 0`. The p-value is the largest over these values; because it
+  need not be monotone in the direct effect, it is rechecked on a grid
+  ten times finer at `beta0` and next to the edges of the set. It
+  remains a grid maximum, so the reported p-value can be slightly below
+  the supremum over the interval.
 
 - seed:
 

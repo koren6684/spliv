@@ -25,7 +25,7 @@ exchangeable, such as regions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -101,7 +101,11 @@ exchangeable, such as regions.</p>
 <dd><p>IV formula <code>y ~ X | Z</code>. Ordinary exogenous controls must
 appear on both sides, for example <code>y ~ x + w | z + w</code>. The outcome may be
 a transformation such as <code>log(y)</code>; rows where it is not finite are dropped
-with a message.</p></dd>
+with a message. The instruments follow the outcome equation's intercept:
+<code>y ~ x - 1 | z</code> fits no intercept in either equation. A control collinear
+with other controls or the fixed effects is dropped with a warning; a
+treatment or excluded instrument that is collinear, or that the fixed
+effects absorb, is an error.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
@@ -132,7 +136,10 @@ be constant within each period (or unit).</p></dd>
 
 
 <dt id="arg-fe">fe<a class="anchor" aria-label="anchor" href="#arg-fe"></a></dt>
-<dd><p>Optional one-sided formula of fixed effects.</p></dd>
+<dd><p>Optional one-sided formula of fixed effects, such as
+<code>~ unit + year</code>. <code>a^b</code> adds the interaction of <code>a</code> and <code>b</code> as one fixed
+effect, as in fixest. Other fixest syntax (varying slopes) is not
+supported.</p></dd>
 
 
 <dt id="arg-fe-engine">fe_engine<a class="anchor" aria-label="anchor" href="#arg-fe-engine"></a></dt>
@@ -147,7 +154,10 @@ corrections.</p></dd>
 
 
 <dt id="arg-cluster">cluster<a class="anchor" aria-label="anchor" href="#arg-cluster"></a></dt>
-<dd><p>Cluster ids or one-sided formula, required when <code>vcov = "cluster"</code>.</p></dd>
+<dd><p>One-sided formula naming the cluster variable (<code>~ state</code>),
+or a vector with one cluster id per row of <code>data</code>. Rows with a missing
+cluster id are dropped. Required when <code>vcov = "cluster"</code> and ignored, with
+a warning, otherwise. Multiway clustering is not supported.</p></dd>
 
 
 <dt id="arg-draws">draws<a class="anchor" aria-label="anchor" href="#arg-draws"></a></dt>
@@ -189,7 +199,11 @@ standard errors.</p></dd>
 
 <dt id="arg-theta-points">theta_points<a class="anchor" aria-label="anchor" href="#arg-theta-points"></a></dt>
 <dd><p>Number of direct-effect values checked in
-\([-\delta, \delta]\) when <code>delta &gt; 0</code>.</p></dd>
+\([-\delta, \delta]\) when <code>delta &gt; 0</code>. The p-value is the largest
+over these values; because it need not be monotone in the direct effect,
+it is rechecked on a grid ten times finer at <code>beta0</code> and next to the edges
+of the set. It remains a grid maximum, so the reported p-value can be
+slightly below the supremum over the interval.</p></dd>
 
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>

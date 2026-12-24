@@ -11,7 +11,7 @@ instrument are expected to be larger or smaller in the estimation sample."></hea
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -110,7 +110,10 @@ weighted mean of the scaled pattern, \(w = \sum_i \tilde z_i^2 d_i /
 on fixed effects and controls. With one instrument, a patterned direct
 effect of <code>delta</code> moves the treatment estimate as much as a uniform direct
 effect of <code>w * delta</code>, so patterned and uniform tipping points differ by
-roughly a factor of <code>1 / w</code>.</p></dd>
+roughly a factor of <code>1 / w</code>. The weight describes the shift in the
+estimate; UCI intervals also depend on how the pattern changes the
+standard error, so it guides the comparison of intervals without making
+them equal.</p></dd>
 
 
 <dt id="arg-center">center<a class="anchor" aria-label="anchor" href="#arg-center"></a></dt>

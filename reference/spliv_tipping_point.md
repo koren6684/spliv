@@ -46,6 +46,7 @@ zero; it rounds the exact value up to the grid.
 set.seed(6)
 d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
 p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci", delta_grid = c(0, 0.1))
+#> Warning: Weak first stage: F = 1.28 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.
 spliv_tipping_point(p)
 #> (Intercept)           x 
 #>           0           0 

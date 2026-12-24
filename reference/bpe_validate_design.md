@@ -37,7 +37,11 @@ bpe_validate_design(
   IV formula `y ~ X | Z`. Ordinary exogenous controls must appear on
   both sides, for example `y ~ x + w | z + w`. The outcome may be a
   transformation such as `log(y)`; rows where it is not finite are
-  dropped with a message.
+  dropped with a message. The instruments follow the outcome equation's
+  intercept: `y ~ x - 1 | z` fits no intercept in either equation. A
+  control collinear with other controls or the fixed effects is dropped
+  with a warning; a treatment or excluded instrument that is collinear,
+  or that the fixed effects absorb, is an error.
 
 - data:
 
@@ -51,7 +55,9 @@ bpe_validate_design(
 
 - fe:
 
-  Optional one-sided formula of fixed effects.
+  Optional one-sided formula of fixed effects, such as `~ unit + year`.
+  `a^b` adds the interaction of `a` and `b` as one fixed effect, as in
+  fixest. Other fixest syntax (varying slopes) is not supported.
 
 - fe_engine:
 
@@ -68,7 +74,10 @@ bpe_validate_design(
 
 - cluster:
 
-  Cluster ids or one-sided formula, required when `vcov = "cluster"`.
+  One-sided formula naming the cluster variable (`~ state`), or a vector
+  with one cluster id per row of `data`. Rows with a missing cluster id
+  are dropped. Required when `vcov = "cluster"` and ignored, with a
+  warning, otherwise. Multiway clustering is not supported.
 
 - bpe_nuisance:
 
@@ -126,7 +135,7 @@ bpe_validate_design(y ~ x | z, d, design, vcov = "hc1", bpe_min_n_S = 100)
 #> BPE design: Inactive (nuisance: by_subset) 
 #>   observations in subset / outside: 200 / 200 
 #>   first stage in subset: 0.0517 [-0.08029, 0.1837] ; outside: 0.863 ; full sample: 0.429 
-#>   subset first stage as a share of the full-sample first stage: [-0.1871, 0.4282] 
+#>   subset first stage as a share of the full-sample first stage: [-0.1686, 0.4096] 
 #>   first-stage F for the subset difference: 64.07 
 #>   Anderson-Rubin interval: [0.2972, 0.7613] 
 #>   BPE eligibility checks passed. 
