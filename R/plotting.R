@@ -104,7 +104,8 @@ sp_prior_ltz <- function(formula, data = NULL,
   omega <- matrix(0, length(inp$inst_names), length(inp$inst_names))
   omega[idx, idx] <- diag(sd^2, nrow = length(idx))
 
-  list(mu = mu, omega = omega, inst_names = inp$inst_names)
+  # Raw units over every column of Z: the layout before spliv 0.3.2
+  list(mu = mu, omega = omega, inst_names = inp$inst_names, raw = TRUE)
 }
 
 #' LTZ Sensitivity over Delta Grid
@@ -611,10 +612,13 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
 # Uses the same direct-effect regressor, scaling, covariance, and level as the
 # path, and solves for the smallest delta whose interval includes zero.
 .path_exact_tipping <- function(prepared, method, dots) {
-  level <- dots$grid$level %||% 0.95
+  level <- .validate_level(dots$grid$level)
   X <- prepared$X
   Z <- prepared$Z
-  scale_instrument <- prepared$scale_instrument
+  if (isTRUE(prepared$bpe_diagnostics$not_applicable)) {
+    # BPE not applicable: no tipping point, as no interval is reported
+    return(stats::setNames(rep(NA_real_, ncol(X)), colnames(X)))
+  }
   state <- prepared$violation_pattern_state
   g1 <- NULL
   Omega1 <- NULL
@@ -623,29 +627,28 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
     G <- as.matrix(state$direct_effect)
     g1 <- 1
     Omega1 <- matrix(1, 1, 1)
+    terms <- prepared$uci_terms
   } else if (identical(method, "uci")) {
-    inst <- dots$grid$inst %||% .default_uci_inst(X, Z)
-    if (!is.character(inst)) {
-      inst <- colnames(Z)[as.integer(inst)]
+    de <- .uci_direct_effect(prepared, dots$grid %||% list())
+    if (isTRUE(de$no_excluded)) {
+      return(NULL)
     }
-    G <- Z[, inst, drop = FALSE]
-    g1 <- if (identical(scale_instrument, "none")) {
-      rep(1, length(inst))
-    } else {
-      1 / prepared$residualized_instrument_sd[inst]
-    }
+    G <- de$G
+    g1 <- 1 / de$scale
+    terms <- prepared$uci_terms
   } else {
-    excluded <- .spliv_excluded_instruments(X, Z)
-    if (length(excluded) != 1) {
+    excluded <- setdiff(colnames(Z), c(colnames(X), "(Intercept)"))
+    if (!length(excluded)) {
       return(NULL)
     }
     G <- Z
-    sd1 <- if (identical(scale_instrument, "none")) 1 else prepared$residualized_instrument_sd[[excluded]]
+    scale <- .instrument_scale(excluded, prepared$residualized_instrument_sd, prepared$scale_instrument)
     Omega1 <- matrix(0, ncol(Z), ncol(Z), dimnames = list(colnames(Z), colnames(Z)))
-    Omega1[excluded, excluded] <- 1 / sd1^2
+    Omega1[excluded, excluded] <- diag(1 / scale^2, nrow = length(excluded))
+    terms <- NULL
   }
 
-  terms <- .iv_sensitivity_terms(
+  terms <- terms %||% .iv_sensitivity_terms(
     y = prepared$y, X = X, Z = Z, G = G,
     vcov = prepared$vcov,
     cluster_id = prepared$cluster_id,
@@ -723,7 +726,7 @@ spliv_sensitivity_path <- function(formula,
                                    violation_pattern = NULL,
                                    stop_on_error = TRUE,
                                    ...) {
-  method <- match.arg(tolower(method), c("uci", "ltz", "bpe"))
+  method <- if (missing(method)) "uci" else match.arg(tolower(method), c("uci", "ltz", "bpe"))
   if (identical(method, "bpe")) {
     stop(
       "`spliv_sensitivity_path()` supports LTZ and UCI only. To trace the BPE transport assumption, ",
@@ -750,6 +753,17 @@ spliv_sensitivity_path <- function(formula,
   )
   if (inherits(prepared, "error")) {
     stop("Failed to fit the baseline sensitivity model at delta = 0: ", conditionMessage(prepared), call. = FALSE)
+  }
+  # UCI: the closed-form terms do not depend on delta, so compute them once
+  if (identical(method, "uci") && !isTRUE(prepared$bpe_diagnostics$not_applicable)) {
+    de <- tryCatch(.uci_direct_effect(prepared, dots$grid %||% list()), error = function(e) NULL)
+    if (!is.null(de)) {
+      prepared$uci_terms <- .iv_sensitivity_terms(
+        y = prepared$y, X = prepared$X, Z = prepared$Z, G = de$G,
+        vcov = prepared$vcov, cluster_id = prepared$cluster_id,
+        prepared_design = prepared$iv_design, df_fe = prepared$df_fe %||% 0
+      )
+    }
   }
 
   baseline_fit <- tryCatch(
@@ -813,7 +827,7 @@ spliv_sensitivity_path <- function(formula,
       delta = delta_i,
       method = method,
       baseline_ref = baseline_rows,
-      error_message = NA_character_
+      error_message = if (length(fit_i$errors)) paste(fit_i$errors, collapse = "; ") else NA_character_
     )
   }
 

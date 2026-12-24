@@ -5,6 +5,8 @@
   qr.solve(A, B)
 }
 
+# A column is constant when its variance is negligible relative to its mean
+# square, so a variable's units do not decide whether it is kept.
 .drop_intercept_and_constants <- function(M, tol = 1e-10) {
   if (is.null(M)) {
     return(NULL)
@@ -15,11 +17,94 @@
     keep[colnames(M) == "(Intercept)"] <- FALSE
   }
   vars <- apply(M, 2, function(x) stats::var(as.numeric(x)))
-  keep[is.na(vars) | vars < tol] <- FALSE
+  scale <- colMeans(M^2)
+  keep[is.na(vars) | vars <= tol * scale] <- FALSE
   if (!any(keep)) {
-    return(matrix(0, nrow = nrow(M), ncol = 0))
+    return(matrix(0, nrow = nrow(M), ncol = 0, dimnames = list(NULL, character(0))))
   }
   M[, keep, drop = FALSE]
+}
+
+# Columns left without variation by demeaning, relative to their variance
+# before it ---------------------------------------------------------------------
+.absorbed_columns <- function(M_raw, M_dm, tol = 1e-10) {
+  if (is.null(M_raw) || !NCOL(M_raw)) {
+    return(character(0))
+  }
+  v_raw <- apply(as.matrix(M_raw), 2, stats::var)
+  v_dm <- apply(as.matrix(M_dm), 2, stats::var)
+  colnames(M_raw)[!(v_dm > tol * v_raw)]
+}
+
+# Collinear columns and identification ----------------------------------------
+# Controls (columns in both X and Z) come first, so a column collinear with
+# the controls is reported as the treatment or the instrument it is.
+.resolve_collinearity <- function(X, Z, singular_ok = FALSE) {
+  notes <- character(0)
+  cols <- list()
+  ctrl <- intersect(colnames(X), colnames(Z))
+  endo <- setdiff(colnames(X), ctrl)
+  excl <- setdiff(colnames(Z), ctrl)
+
+  redundant <- function(M) {
+    if (!ncol(M)) return(character(0))
+    q <- qr(M)
+    if (q$rank == ncol(M)) character(0) else colnames(M)[q$pivot[(q$rank + 1L):ncol(M)]]
+  }
+
+  red_x <- redundant(X[, c(ctrl, endo), drop = FALSE])
+  if (any(red_x %in% endo)) {
+    stop(
+      "The treatment ", paste(sprintf("`%s`", intersect(red_x, endo)), collapse = ", "),
+      " is collinear with the controls, the fixed effects or another treatment."
+    )
+  }
+  if (length(red_x)) {
+    notes <- c(notes, paste0(
+      "Dropped control(s) collinear with other controls or the fixed effects: ",
+      paste(sprintf("`%s`", red_x), collapse = ", "), "."
+    ))
+    cols <- c(cols, list(red_x))
+    ctrl <- setdiff(ctrl, red_x)
+  }
+
+  red_z <- redundant(Z[, c(ctrl, excl), drop = FALSE])
+  if (length(red_z)) {
+    notes <- c(notes, paste0(
+      "Dropped instrument(s) collinear with the controls, the fixed effects or another instrument: ",
+      paste(sprintf("`%s`", red_z), collapse = ", "), "."
+    ))
+    cols <- c(cols, list(red_z))
+    excl <- setdiff(excl, red_z)
+  }
+  if (length(excl) < length(endo)) {
+    stop(
+      "The model is not identified: ", length(endo), " treatment(s) (",
+      paste(sprintf("`%s`", endo), collapse = ", "), ") but ", length(excl),
+      " excluded instrument(s)", if (length(excl)) paste0(" (", paste(sprintf("`%s`", excl), collapse = ", "), ")") else "",
+      if (length(red_z)) paste0(" after dropping ", paste(sprintf("`%s`", red_z), collapse = ", "),
+                                ", collinear with the controls or the fixed effects") else "",
+      ". Each treatment needs an instrument that is not also a regressor."
+    )
+  }
+
+  # Keep the columns in the order the formula gave them
+  X <- X[, colnames(X) %in% c(ctrl, endo), drop = FALSE]
+  Z <- Z[, colnames(Z) %in% c(ctrl, excl), drop = FALSE]
+  if (!singular_ok && length(endo) && qr(crossprod(Z, X))$rank < ncol(X)) {
+    .stop_singular_first_stage()
+  }
+  list(X = X, Z = Z, notes = notes, cols = cols)
+}
+
+.stop_singular_first_stage <- function() {
+  stop(structure(
+    class = c("spliv_singular_first_stage", "error", "condition"),
+    list(message = paste(
+      "The instruments barely move the treatment: the first stage is numerically singular,",
+      "so the IV estimate is not defined."
+    ), call = NULL)
+  ))
 }
 
 .prepare_iv_2sls_design <- function(X, Z,
@@ -32,10 +117,12 @@
 
   n <- nrow(X)
   k <- ncol(X)
-  ZZinv <- .safe_solve(crossprod(Z))
+  ZZinv <- tryCatch(.safe_solve(crossprod(Z)), error = function(e) {
+    stop("The instruments and controls are collinear.", call. = FALSE)
+  })
   XZ <- crossprod(X, Z)
   XPZX <- XZ %*% ZZinv %*% t(XZ)
-  bread <- .safe_solve(XPZX)
+  bread <- tryCatch(.safe_solve(XPZX), error = function(e) .stop_singular_first_stage())
   # beta = H Z'y; the clustered and robust variances are H meat_Z H'.
   H <- bread %*% XZ %*% ZZinv
 
@@ -334,6 +421,39 @@
        cfac = as.numeric(cfac), s00 = s00, s01 = s01, S11 = S11, numeric = FALSE)
 }
 
+# First-stage F statistics ------------------------------------------------------
+# For each treatment, the Wald statistic that the excluded instruments' first-
+# stage coefficients are zero, divided by their number, with the fit's
+# variance (iid, HC1, cluster or Conley) and degrees of freedom.
+.first_stage_F <- function(X, Z, vcov, cluster_id = NULL, df_fe = 0) {
+  endo <- setdiff(colnames(X), colnames(Z))
+  excl <- setdiff(colnames(Z), colnames(X))
+  if (!length(endo) || !length(excl)) {
+    return(NULL)
+  }
+  n <- nrow(Z)
+  m <- ncol(Z)
+  ZZinv <- solve(crossprod(Z))
+  out <- vapply(endo, function(x_name) {
+    x <- X[, x_name]
+    b <- as.numeric(ZZinv %*% crossprod(Z, x))
+    e <- x - as.numeric(Z %*% b)
+    V <- if (identical(vcov, "iid")) {
+      sum(e^2) / max(1, n - m - df_fe) * ZZinv
+    } else {
+      meat <- .dep_factor(vcov, n, m + df_fe, cluster_id) * .dep_cross(Z * e, Z * e, vcov, cluster_id)
+      V <- ZZinv %*% meat %*% ZZinv
+      if (identical(vcov, "conley")) .psd_fix(V) else V
+    }
+    idx <- match(excl, colnames(Z))
+    bb <- b[idx]
+    Vb <- V[idx, idx, drop = FALSE]
+    w <- tryCatch(as.numeric(crossprod(bb, solve(Vb, bb))), error = function(e) Inf)
+    w / length(excl)
+  }, numeric(1))
+  data.frame(treatment = endo, F = unname(out), instruments = length(excl), row.names = NULL)
+}
+
 # Repaired coefficient variances at each row of gamma (Conley, numeric mode) ----
 .iv_sensitivity_var_numeric <- function(terms, gamma) {
   gamma <- matrix(gamma, ncol = terms$p)
@@ -443,7 +563,10 @@
 
 .make_gamma_grid <- function(gmin, gmax, steps) {
   p <- length(gmin)
-  grids <- lapply(seq_len(p), function(j) seq(gmin[j], gmax[j], length.out = steps[j]))
+  steps <- rep_len(steps, p)
+  # At least the two ends of each range, so the corners of the box are always
+  # evaluated
+  grids <- lapply(seq_len(p), function(j) unique(seq(gmin[j], gmax[j], length.out = max(2L, steps[j]))))
   as.matrix(expand.grid(grids, KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE))
 }
 
@@ -455,7 +578,8 @@
                         direct_effect = NULL,
                         direct_effect_names = NULL,
                         prepared_design = NULL,
-                        df_fe = 0) {
+                        df_fe = 0,
+                        prepared_terms = NULL) {
   y <- as.numeric(y)
   X <- as.matrix(X)
   Z <- as.matrix(Z)
@@ -478,7 +602,7 @@
 
   # Every grid point is evaluated in closed form from one baseline fit; the
   # bounds equal those of refitting the adjusted outcome at each grid point.
-  terms <- .iv_sensitivity_terms(
+  terms <- prepared_terms %||% .iv_sensitivity_terms(
     y = y, X = X, Z = Z, G = G,
     vcov = vcov,
     cluster_id = cluster_id,

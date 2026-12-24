@@ -1,3 +1,80 @@
+# spliv 0.3.2
+
+This release fixes the remaining defects from the independent audit of 0.3.0,
+except the S3 methods and printing pass, which is planned for 0.4.0.
+
+## Changes in defaults and units
+
+- `spliv_conley()` now uses the Bartlett kernel by default. The uniform kernel
+  more often gives a covariance matrix that is not positive semidefinite. Use
+  `kernel = "uniform"` for the earlier default.
+- `delta` now relaxes every excluded instrument, in UCI and LTZ, so results no
+  longer depend on the order of the instruments. In 0.3.0 it relaxed only the
+  first instrument listed, and LTZ with `delta` required one instrument. Use
+  `grid$inst` to relax some instruments only.
+- An explicit LTZ `prior` now covers the excluded instruments only, per
+  residual SD of each instrument (raw with `scale_instrument = "none"`), as a
+  patterned prior does; a scalar prior is accepted. A prior in the earlier
+  layout (every column of Z, raw units) gives an error that explains the
+  change; priors from the deprecated `sp_prior_ltz()` still work.
+- `grid$gmin` and `grid$gmax` are now in the units of `delta` without a
+  pattern as well as with one. `fit$grid$gamma_min` and `gamma_max` report the
+  bounds on the raw coefficients.
+- The instruments follow the outcome equation's intercept, so `y ~ x - 1 | z`
+  fits the same estimator as fixest and `AER::ivreg(y ~ x - 1 | z - 1)`. In
+  0.3.0 the intercept was added to the instruments only.
+
+## Fixes
+
+- Collinear controls are dropped with a warning, as in fixest; a collinear or
+  absorbed treatment or excluded instrument is an error that names it, and an
+  under-identified model (fewer excluded instruments than treatments) is an
+  error. Constant and absorbed columns are detected with tolerances relative
+  to each column's scale, so a variable's units no longer decide whether it
+  is kept. In 0.3.0 small-scale regressors and absorbed treatments vanished
+  from the output silently.
+- `fe = ~ a^b` adds the interaction of `a` and `b` as one fixed effect.
+- `fe_engine = "lfe"` accepts integer and character ids.
+- A cluster vector with one value per row of `data` is handled like a cluster
+  formula: rows with a missing id are dropped, and the ids follow the rows
+  kept. `cluster` without `vcov = "cluster"` now warns.
+- `grid$steps = 1` and `steps = 0` no longer give wrong intervals: the UCI grid
+  always contains the corners of the violation box, and `steps` must be a
+  positive whole number. `grid$level` must be between 0 and 1.
+- UCI and LTZ fits report `fit$first_stage`, the first-stage F statistic with
+  the fit's variance, and warn when it is below 10.
+- `spliv_conley()` errors when the kernel links nearly every pair of
+  observations, which would shrink the standard errors toward zero as with a
+  single cluster.
+- `spliv_sensitivity_path()` works with its default `method`, computes the UCI
+  closed-form terms once per path instead of at every `delta`, and records why
+  a row is missing in its `error` column.
+- BPE: eligibility is enforced by surfaces and exact tipping points; subset
+  formulas are evaluated where they were written, so a local variable works
+  and a global one of the same name is no longer used; a logical subset
+  vector lines up with `data` when rows are dropped; rows with a missing
+  subset value are dropped instead of joining the comparison group; the
+  interval for the subset's first stage as a share of the full-sample first
+  stage accounts for the uncertainty in both; and (nearly) equal first stages
+  return the Anderson-Rubin set instead of a singular-matrix error.
+- `spliv()` validates the BPE thresholds; `spliv_ri()` validates `draws` and
+  `theta_points`, and with `delta > 0` rechecks the p-value on a finer grid of
+  direct effects at `beta0` and next to the edges of the set.
+- `bpe_explore_subsets()` restores the global random-number state.
+- `print()` shows the number of observations, the standard errors, `delta`
+  and the first-stage F, and, for `method = "bpe"` with `delta > 0`, the prior
+  on the transport violation.
+
+## Documentation
+
+- `?spliv` documents the prior layout and units, the grid units, the
+  treatment of several instruments, the intercept rule, cluster inputs and the
+  supported fixed-effect syntax.
+- The effective weight of a pattern is described as moving the estimate as
+  much as a uniform direct effect, not as an equivalence of intervals.
+- DESCRIPTION and README describe both randomization schemes, and README no
+  longer says that `spliv_ri()` supports BPE designs.
+
 # spliv 0.3.1
 
 This release fixes three defects found in an independent audit of 0.3.0. Each

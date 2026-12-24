@@ -93,6 +93,9 @@ spliv_sensitivity_surface <- function(formula,
          .prepare_only = TRUE),
     dots
   ))
+  if (isTRUE(prepared$bpe_diagnostics$not_applicable)) {
+    stop(prepared$bpe_diagnostics$message, call. = FALSE)
+  }
   X <- prepared$X
   Z <- prepared$Z
   term <- term %||% .surface_default_term(prepared)

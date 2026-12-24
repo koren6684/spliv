@@ -151,7 +151,7 @@ brute_conley_uci <- function(f_adj, d, cv, delta, sd_z, term = "x", points = 401
 
 test_that("Conley UCI at delta = 0 equals LTZ at a zero prior, with a warning on repair", {
   d <- make_conley_small()
-  cv <- spliv_conley(~ lat, ~ lon, cutoff = 120)
+  cv <- spliv_conley(~ lat, ~ lon, cutoff = 120, kernel = "uniform")
   f <- y ~ x + w1 + w2 | z + w1 + w2
   expect_warning(uci <- spliv(f, d, vcov = cv), "not positive semidefinite")
   expect_warning(ltz <- spliv(f, d, vcov = cv, method = "ltz", delta = 0), "not positive semidefinite")
@@ -163,10 +163,10 @@ test_that("Conley UCI at delta = 0 equals LTZ at a zero prior, with a warning on
 
 test_that("repaired Conley UCI bounds equal a brute-force union of refitted models", {
   d <- make_conley_small()
-  cv <- spliv_conley(~ lat, ~ lon, cutoff = 120)
+  cv <- spliv_conley(~ lat, ~ lon, cutoff = 120, kernel = "uniform")
   f <- y ~ x + w1 + w2 | z + w1 + w2
   fit <- suppressWarnings(spliv(f, d, vcov = cv, delta = 0.2))
-  sd_z <- 1 / fit$grid$gmax[1] * 0.2
+  sd_z <- 0.2 / fit$grid$gamma_max[1]
   brute <- brute_conley_uci(y_adj ~ x + w1 + w2 | z + w1 + w2, d, cv, delta = 0.2, sd_z = sd_z)
   row <- fit$estimates[fit$estimates$term == "x", ]
   expect_equal(c(row$conf.low, row$conf.high), brute, tolerance = 1e-4)

@@ -5,12 +5,15 @@
   if (inherits(cluster, "formula")) {
     mf <- stats::model.frame(cluster, data = data_cc, na.action = stats::na.pass)
     if (ncol(mf) != 1) {
-      stop("cluster formula must resolve to exactly one variable, e.g. ~ gid")
+      stop("`cluster` must name one variable, e.g. ~ gid; multiway clustering is not supported.")
     }
     return(mf[[1]])
   }
   if (length(cluster) != nrow(data_cc)) {
-    stop("cluster vector length must match number of complete-case rows used in estimation.")
+    stop("A cluster vector must have one value per row of `data`; or give a one-sided formula such as ~ state.")
+  }
+  if (anyNA(cluster)) {
+    stop("The cluster ids contain missing values.")
   }
   cluster
 }
@@ -24,6 +27,72 @@
     return(matrix(0, nrow = nrow(X), ncol = 0))
   }
   X[, common, drop = FALSE]
+}
+
+# Instruments whose direct effect UCI relaxes: every excluded instrument unless
+# `grid$inst` names some. A model without an excluded instrument has no
+# exclusion restriction to relax.
+.uci_instruments <- function(X, Z, inst = NULL) {
+  if (!is.null(inst)) {
+    if (is.character(inst)) {
+      if (!all(inst %in% colnames(Z))) {
+        stop("`grid$inst` contains names not in Z: ", paste(setdiff(inst, colnames(Z)), collapse = ", "))
+      }
+      return(inst)
+    }
+    return(colnames(Z)[as.integer(inst)])
+  }
+  setdiff(colnames(Z), c(colnames(X), "(Intercept)"))
+}
+
+# Scale of each instrument's direct effect: residual SD, or 1 for raw units ----
+.instrument_scale <- function(inst, residualized_instrument_sd, scale_instrument) {
+  if (identical(scale_instrument, "none")) {
+    return(stats::setNames(rep(1, length(inst)), inst))
+  }
+  sd_inst <- residualized_instrument_sd[inst]
+  if (any(!is.finite(sd_inst)) || any(sd_inst <= 0)) {
+    stop(
+      "Each relaxed instrument needs a positive residual SD when `scale_instrument = 'residual_sd'`; ",
+      "`grid$inst` must name excluded instruments."
+    )
+  }
+  stats::setNames(as.numeric(sd_inst), inst)
+}
+
+# The direct-effect regressor of a UCI analysis and its scale -----------------
+.uci_direct_effect <- function(prepared, grid = list()) {
+  state <- prepared$violation_pattern_state
+  if (!is.null(state)) {
+    return(list(G = as.matrix(state$direct_effect), inst = state$instrument, scale = 1, pattern = TRUE))
+  }
+  inst <- .uci_instruments(prepared$X, prepared$Z, grid$inst)
+  if (!length(inst)) {
+    inst <- setdiff(colnames(prepared$Z), "(Intercept)")[1]
+    if (is.na(inst)) inst <- colnames(prepared$Z)[1]
+    return(list(G = prepared$Z[, inst, drop = FALSE], inst = inst, scale = 1, pattern = FALSE,
+                no_excluded = TRUE))
+  }
+  list(G = prepared$Z[, inst, drop = FALSE], inst = inst,
+       scale = .instrument_scale(inst, prepared$residualized_instrument_sd, prepared$scale_instrument),
+       pattern = FALSE)
+}
+
+.validate_steps <- function(steps, p) {
+  steps <- as.numeric(steps)
+  if (length(steps) == 1L) steps <- rep(steps, p)
+  if (length(steps) != p || any(!is.finite(steps)) || any(steps < 1) || any(steps != round(steps))) {
+    stop("`grid$steps` must be a positive whole number, or one per relaxed instrument.")
+  }
+  as.integer(steps)
+}
+
+.validate_level <- function(level) {
+  level <- as.numeric(level %||% 0.95)
+  if (length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1) {
+    stop("`grid$level` must be a number between 0 and 1, such as 0.95.")
+  }
+  level
 }
 
 .default_uci_inst <- function(X, Z) {
@@ -138,33 +207,6 @@
   setNames(as.numeric(out), inst_names)
 }
 
-.delta_bounds_from_scale <- function(delta, inst, residualized_instrument_sd, scale_instrument) {
-  p <- length(inst)
-  if (length(delta) == 1) {
-    delta <- rep(delta, p)
-  }
-  if (length(delta) != p) {
-    stop("`grid$delta` must be scalar or have one value per varied instrument.")
-  }
-  delta <- as.numeric(delta)
-  if (any(!is.finite(delta)) || any(delta < 0)) {
-    stop("`grid$delta` must contain non-negative finite values.")
-  }
-
-  if (identical(scale_instrument, "none")) {
-    gamma_abs <- delta
-  } else {
-    sd_inst <- residualized_instrument_sd[inst]
-    if (any(!is.finite(sd_inst)) || any(sd_inst <= 0)) {
-      stop(
-        "Residualized instrument SD is required and must be positive when `scale_instrument = 'residual_sd'`."
-      )
-    }
-    gamma_abs <- delta / sd_inst
-  }
-
-  list(gmin = -gamma_abs, gmax = gamma_abs)
-}
 
 #' Create a Patterned Exclusion-Violation Object
 #'
@@ -202,7 +244,10 @@
 #'   on fixed effects and controls. With one instrument, a patterned direct
 #'   effect of `delta` moves the treatment estimate as much as a uniform direct
 #'   effect of `w * delta`, so patterned and uniform tipping points differ by
-#'   roughly a factor of `1 / w`.
+#'   roughly a factor of `1 / w`. The weight describes the shift in the
+#'   estimate; UCI intervals also depend on how the pattern changes the
+#'   standard error, so it guides the comparison of intervals without making
+#'   them equal.
 #' @param center Logical; if `TRUE`, subtracts the estimation-sample mean before
 #'   normalization.
 #' @param pre_specified Logical indicator for whether the pattern was chosen
@@ -576,35 +621,69 @@ spliv_eval_pattern <- function(pattern, data) {
   list(mu = 0, Omega = matrix(delta^2, 1, 1))
 }
 
-.scalar_ltz_prior_from_delta <- function(delta, X, Z, residualized_instrument_sd, scale_instrument) {
-  delta <- as.numeric(delta)
-  if (length(delta) != 1 || !is.finite(delta) || delta < 0) {
-    stop("`delta` must be a non-negative finite scalar.")
+# LTZ prior on the direct effects of the excluded instruments ------------------
+# `mu` and `Omega` are given per residual SD of each instrument (raw units with
+# scale_instrument = "none"), over the excluded instruments only. A scalar mean
+# applies to every instrument; a scalar or vector `Omega` is a diagonal. The
+# prior is returned over all columns of Z in raw units, as the LTZ algebra uses.
+.ltz_prior_from_user <- function(prior, X, Z, residualized_instrument_sd, scale_instrument) {
+  excl <- setdiff(colnames(Z), c(colnames(X), "(Intercept)"))
+  q <- length(excl)
+  mu <- prior$mu %||% prior$mu_hat
+  Omega <- prior$Omega %||% prior$omega %||% prior$omega_hat
+  if (is.null(mu) || is.null(Omega)) {
+    stop("`prior` must include `mu` and `Omega` (or `omega`).")
   }
-  excluded <- .spliv_excluded_instruments(X, Z)
-  if (length(excluded) != 1) {
+  if (isTRUE(prior$raw)) {
+    # From the deprecated sp_prior_ltz(): raw units over every column of Z
+    if (length(mu) != ncol(Z) || any(dim(as.matrix(Omega)) != ncol(Z))) {
+      stop("This `prior` from sp_prior_ltz() does not match the instruments of the model.")
+    }
+    Omega <- as.matrix(Omega)
+    dimnames(Omega) <- list(colnames(Z), colnames(Z))
+    return(list(mu = stats::setNames(as.numeric(mu), colnames(Z)), Omega = Omega, user = prior))
+  }
+  if (!q) {
+    if (all(as.numeric(mu) == 0) && all(as.numeric(Omega) == 0)) {
+      zero <- matrix(0, ncol(Z), ncol(Z), dimnames = list(colnames(Z), colnames(Z)))
+      return(list(mu = stats::setNames(rep(0, ncol(Z)), colnames(Z)), Omega = zero,
+                  user = list(mu = numeric(0), Omega = matrix(0, 0, 0), instruments = character(0))))
+    }
+    stop("No excluded instrument: there is no exclusion restriction for an LTZ prior to relax.")
+  }
+  if ((length(mu) == ncol(Z) && ncol(Z) != q) || (is.matrix(Omega) && nrow(Omega) == ncol(Z) && ncol(Z) != q)) {
     stop(
-      "Automatic scalar LTZ sensitivity with `delta` currently requires exactly one excluded instrument. ",
-      "Otherwise supply an explicit `prior`."
+      "Since spliv 0.3.2 an LTZ `prior` covers only the excluded instrument(s) (",
+      paste(sprintf("`%s`", excl), collapse = ", "), "), per residual SD of each instrument ",
+      "(raw units with scale_instrument = \"none\"). Give `mu` of length ", q,
+      " and `Omega` as a ", q, " x ", q, " matrix, a vector of variances, or a scalar."
     )
   }
-
-  scale_sd <- if (identical(scale_instrument, "none")) {
-    1
-  } else {
-    sd_inst <- residualized_instrument_sd[[excluded[[1]]]]
-    if (!is.finite(sd_inst) || sd_inst <= 0) {
-      stop(
-        "Residualized instrument SD is required and must be positive when `scale_instrument = 'residual_sd'`."
-      )
-    }
-    sd_inst
+  mu <- as.numeric(mu)
+  if (length(mu) == 1L) mu <- rep(mu, q)
+  if (length(mu) != q || any(!is.finite(mu))) {
+    stop("`prior$mu` must be a finite scalar or have one value per excluded instrument.")
   }
-
-  mu <- setNames(rep(0, ncol(Z)), colnames(Z))
-  Omega <- matrix(0, ncol(Z), ncol(Z), dimnames = list(colnames(Z), colnames(Z)))
-  Omega[excluded[[1]], excluded[[1]]] <- (delta / scale_sd)^2
-  list(mu = mu, Omega = Omega, inst = excluded[[1]])
+  if (!is.matrix(Omega)) {
+    Omega <- as.numeric(Omega)
+    if (length(Omega) == 1L) Omega <- rep(Omega, q)
+    if (length(Omega) != q) {
+      stop("`prior$Omega` must be a scalar, one variance per excluded instrument, or a ", q, " x ", q, " matrix.")
+    }
+    Omega <- diag(Omega, nrow = q)
+  }
+  if (any(dim(Omega) != c(q, q)) || any(!is.finite(Omega)) ||
+      min(eigen((Omega + t(Omega)) / 2, symmetric = TRUE, only.values = TRUE)$values) < -1e-12) {
+    stop("`prior$Omega` must be a positive semidefinite ", q, " x ", q, " matrix.")
+  }
+  dimnames(Omega) <- list(excl, excl)
+  names(mu) <- excl
+  scale <- .instrument_scale(excl, residualized_instrument_sd, scale_instrument)
+  mu_raw <- stats::setNames(rep(0, ncol(Z)), colnames(Z))
+  mu_raw[excl] <- mu / scale
+  Omega_raw <- matrix(0, ncol(Z), ncol(Z), dimnames = list(colnames(Z), colnames(Z)))
+  Omega_raw[excl, excl] <- Omega / outer(scale, scale)
+  list(mu = mu_raw, Omega = Omega_raw, user = list(mu = mu, Omega = Omega, instruments = excl))
 }
 
 .prepare_violation_pattern <- function(violation_pattern,
@@ -753,14 +832,41 @@ spliv_eval_pattern <- function(pattern, data) {
                                   bpe_min_clusters_S = 30,
                                   bpe_min_varZ_S = 1e-6,
                                   path_method = NULL,
-                                  prepare_path_cache = FALSE) {
+                                  prepare_path_cache = FALSE,
+                                  check_first_stage = TRUE) {
   fe_engine <- match.arg(fe_engine)
   vcov_spec <- .normalize_vcov(vcov)
   vcov <- vcov_spec$type
   scale_instrument <- match.arg(scale_instrument)
   bpe_nuisance <- match.arg(bpe_nuisance)
 
-  extra_vars <- unique(c(all.vars(fe), all.vars(cluster),
+  if (!is.null(cluster) && !identical(vcov, "cluster")) {
+    warning("`cluster` is ignored unless `vcov = \"cluster\"`.", call. = FALSE)
+    cluster <- NULL
+  }
+  # A cluster vector with one value per row of `data` is handled like a cluster
+  # formula: rows with a missing cluster are dropped with the other missing
+  # values, and the ids follow the rows kept.
+  if (!is.null(cluster) && !inherits(cluster, "formula") && length(cluster) == nrow(data)) {
+    data[[".spliv_cluster_id"]] <- cluster
+    cluster <- ~ .spliv_cluster_id
+  }
+
+  # BPE: evaluate the subset on the full data, so a logical vector lines up
+  # with its rows; rows with a missing subset value are dropped with the other
+  # missing values rather than joining the comparison group.
+  subset_note <- character(0)
+  if (!is.null(bpe_design)) {
+    s_full <- .bpe_subset_values(bpe_design, data)
+    if (anyNA(s_full)) {
+      subset_note <- paste0(
+        sum(is.na(s_full)), " row(s) with a missing value of the BPE subset `", bpe_design$name, "` were dropped."
+      )
+    }
+    data[[".spliv_bpe_subset"]] <- s_full
+  }
+
+  extra_vars <- unique(c(all.vars(fe), all.vars(cluster), if (!is.null(bpe_design)) ".spliv_bpe_subset",
                          if (!is.null(vcov_spec$conley)) .conley_vars(vcov_spec$conley)))
   .sensitivity_path_preparation_event("formula_preparation", prepare_path_cache)
   parsed <- .iv_parse(formula, data, extra_vars = extra_vars)
@@ -786,9 +892,23 @@ spliv_eval_pattern <- function(pattern, data) {
   .sensitivity_path_preparation_event("fixed_effect_residualization", prepare_path_cache && !is.null(fe))
   res <- .residualize_iv_design(y, X, Z, fe = fe_used, fe_engine = fe_engine, data_cc = data_cc)
   y <- res$y
-  X <- res$X
-  Z <- res$Z
-  W <- res$W
+  rank <- .resolve_collinearity(res$X, res$Z, singular_ok = !is.null(bpe_joint))
+  X <- rank$X
+  Z <- rank$Z
+  W <- .build_W_from_XZ(X, Z)
+  # Notes name only the user's variables: the joint BPE model's subset terms
+  # are absorbed by subset-specific fixed effects by design.
+  user_cols <- setdiff(union(colnames(parsed$X), colnames(parsed$Z)), "(Intercept)")
+  absorbed <- intersect(res$dropped %||% character(0), user_cols)
+  design_notes <- c(
+    subset_note,
+    if (length(absorbed)) paste0("Dropped control(s) that do not vary within the fixed effects: ",
+                                 paste(sprintf("`%s`", absorbed), collapse = ", "), "."),
+    rank$notes[vapply(rank$cols, function(v) any(v %in% user_cols), logical(1))]
+  )
+  for (note in design_notes) {
+    warning(note, call. = FALSE)
+  }
 
   cluster_id <- NULL
   if (identical(vcov, "cluster")) {
@@ -819,7 +939,7 @@ spliv_eval_pattern <- function(pattern, data) {
 
   violation_pattern_state <- NULL
   violation_pattern_info <- NULL
-  warn_msgs <- character(0)
+  warn_msgs <- design_notes
   bpe_diagnostics <- NULL
   if (!is.null(bpe_joint)) {
     # BPE: the direct-effect regressor bounds the transport violation, with or
@@ -881,16 +1001,25 @@ spliv_eval_pattern <- function(pattern, data) {
   # The prepared IV design carries the fixed-effect count to every variance
   # computed from this design.
   .sensitivity_path_preparation_event("iv_design_preparation", prepare_path_cache)
-  iv_design <- .prepare_iv_2sls_design(
-    X = X,
-    Z = Z,
-    vcov = vcov,
-    cluster_id = cluster_id,
-    df_fe = df_fe
+  iv_design <- tryCatch(
+    .prepare_iv_2sls_design(X = X, Z = Z, vcov = vcov, cluster_id = cluster_id, df_fe = df_fe),
+    spliv_singular_first_stage = function(e) {
+      if (is.null(bpe_joint)) stop(e)
+      NULL
+    }
   )
+  if (is.null(iv_design)) {
+    # BPE with (nearly) equal first stages: no Wald estimate; the
+    # Anderson-Rubin set in the diagnostics still applies.
+    bpe_diagnostics$not_applicable <- TRUE
+    bpe_diagnostics$message <- paste(
+      "The first stages inside and outside the BPE subset are too close to estimate the treatment effect;",
+      "see the Anderson-Rubin set in `fit$bpe_diagnostics$anderson_rubin`."
+    )
+  }
   ltz_fit <- NULL
   ltz_A <- NULL
-  if (isTRUE(prepare_path_cache)) {
+  if (isTRUE(prepare_path_cache) && !is.null(iv_design)) {
     if (identical(path_method, "ltz")) {
       ltz_fit <- .iv_2sls_mats(
         y = y,
@@ -912,8 +1041,28 @@ spliv_eval_pattern <- function(pattern, data) {
     }
   }
 
+  # First-stage strength, reported once per prepared design. BPE reports the F
+  # statistic for the first-stage difference in its own diagnostics.
+  first_stage <- NULL
+  if (is.null(bpe_joint) && isTRUE(check_first_stage)) {
+    first_stage <- tryCatch(
+      .first_stage_F(X, Z, vcov = vcov, cluster_id = cluster_id, df_fe = df_fe),
+      error = function(e) NULL
+    )
+    weak <- first_stage[is.finite(first_stage$F) & first_stage$F < 10, , drop = FALSE]
+    if (!is.null(weak) && nrow(weak)) {
+      msg <- paste0(
+        "Weak first stage: F = ", paste(format(signif(weak$F, 3)), collapse = ", "), " for ",
+        paste(sprintf("`%s`", weak$treatment), collapse = ", "), " (below 10). UCI and LTZ intervals ",
+        "assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not."
+      )
+      warning(msg, call. = FALSE)
+      warn_msgs <- c(warn_msgs, msg)
+    }
+  }
+
   # A Conley covariance that needs repair is reported once per prepared design.
-  if (identical(vcov, "conley")) {
+  if (identical(vcov, "conley") && !is.null(iv_design)) {
     fit_conley <- ltz_fit %||% .iv_2sls_mats(y, X, Z, vcov = vcov, cluster_id = cluster_id,
                                              prepared_design = iv_design)
     if (isTRUE(fit_conley$psd_repaired)) {
@@ -938,6 +1087,7 @@ spliv_eval_pattern <- function(pattern, data) {
       fe_engine = fe_engine,
       fe_present = !is.null(fe),
       df_fe = df_fe,
+      first_stage = first_stage,
       vcov = vcov,
       scale_instrument = scale_instrument,
       iv_design = iv_design,
@@ -956,24 +1106,33 @@ spliv_eval_pattern <- function(pattern, data) {
   if (is.null(fe)) {
     return(list(y = y, X = X, Z = Z, W = W))
   }
+  endo <- setdiff(colnames(X), colnames(Z))
+  excl <- setdiff(colnames(Z), colnames(X))
+  named <- setdiff(union(colnames(X), colnames(Z)), "(Intercept)")
   X <- .drop_intercept_and_constants(X)
   Z <- .drop_intercept_and_constants(Z)
   W <- .drop_intercept_and_constants(W)
-  if (ncol(X) == 0 || ncol(Z) == 0) {
-    stop("After FE intercept/constant removal, X and Z must each have at least one column.")
-  }
   if (identical(fe_engine, "fixest")) {
     dm <- .demean_fixest(y = y, X = X, Z = Z, W = W, fe_fml = fe, data = data_cc)
   } else {
     fe_df <- .build_fe_frame(fe, data_cc)
     dm <- .demean_lfe(y = y, X = X, Z = Z, W = W, fe_list = fe_df)
   }
-  X <- .drop_intercept_and_constants(dm$X)
-  Z <- .drop_intercept_and_constants(dm$Z)
-  if (ncol(X) == 0 || ncol(Z) == 0) {
-    stop("Demeaning removed all variation from X or Z.")
+  # Columns the fixed effects absorb: an error for a treatment or an excluded
+  # instrument, a note for a control.
+  gone <- unique(c(setdiff(named, c(colnames(X), colnames(Z))),
+                   .absorbed_columns(X, dm$X), .absorbed_columns(Z, dm$Z)))
+  if (any(gone %in% endo)) {
+    stop("The treatment ", paste(sprintf("`%s`", intersect(gone, endo)), collapse = ", "),
+         " does not vary within the fixed effects.")
   }
-  list(y = dm$y, X = X, Z = Z, W = .drop_intercept_and_constants(dm$W))
+  if (any(gone %in% excl)) {
+    stop("The instrument ", paste(sprintf("`%s`", intersect(gone, excl)), collapse = ", "),
+         " does not vary within the fixed effects.")
+  }
+  X <- dm$X[, setdiff(colnames(dm$X), gone), drop = FALSE]
+  Z <- dm$Z[, setdiff(colnames(dm$Z), gone), drop = FALSE]
+  list(y = dm$y, X = X, Z = Z, W = .build_W_from_XZ(X, Z), dropped = gone)
 }
 
 #' Patterned Sensitivity Analysis for Plausibly Exogenous IV
@@ -984,26 +1143,45 @@ spliv_eval_pattern <- function(pattern, data) {
 #' @param formula IV formula `y ~ X | Z`. Ordinary exogenous controls must
 #'   appear on both sides, for example `y ~ x + w | z + w`. The outcome may be
 #'   a transformation such as `log(y)`; rows where it is not finite are dropped
-#'   with a message.
+#'   with a message. The instruments follow the outcome equation's intercept:
+#'   `y ~ x - 1 | z` fits no intercept in either equation. A control collinear
+#'   with other controls or the fixed effects is dropped with a warning; a
+#'   treatment or excluded instrument that is collinear, or that the fixed
+#'   effects absorb, is an error.
 #' @param data Data frame.
-#' @param fe Optional one-sided formula of fixed effects.
+#' @param fe Optional one-sided formula of fixed effects, such as
+#'   `~ unit + year`. `a^b` adds the interaction of `a` and `b` as one fixed
+#'   effect, as in fixest. Other fixest syntax (varying slopes) is not
+#'   supported.
 #' @param fe_engine FE demeaning engine, one of `"fixest"` or `"lfe"`.
 #' @param vcov One of `"iid"`, `"hc1"`, or `"cluster"`, or a [spliv_conley()]
 #'   specification for Conley spatial and serial standard errors. See
 #'   "Standard errors" in the Details of [spliv()] for the small-sample
 #'   corrections.
-#' @param cluster Cluster ids or one-sided formula, required when `vcov = "cluster"`.
+#' @param cluster One-sided formula naming the cluster variable (`~ state`),
+#'   or a vector with one cluster id per row of `data`. Rows with a missing
+#'   cluster id are dropped. Required when `vcov = "cluster"` and ignored, with
+#'   a warning, otherwise. Multiway clustering is not supported.
 #' @param method One of `"uci"`, `"ltz"`, or `"bpe"`. The default is the
 #'   conventional UCI analysis.
-#' @param prior Optional prior list with `mu` and `Omega` (or `omega`) for LTZ.
-#'   When `violation_pattern` is supplied, patterned LTZ currently requires a
-#'   scalar prior over the pattern coefficient.
-#' @param delta Optional non-negative scalar sensitivity magnitude. With
+#' @param prior Optional LTZ prior, a list with `mu` and `Omega` (or `omega`)
+#'   for the direct effects of the excluded instruments, in the units of
+#'   `delta`: per residual SD of each instrument, or raw with
+#'   `scale_instrument = "none"`. A scalar `mu` applies to every excluded
+#'   instrument; `Omega` may be a scalar, a vector of variances or a square
+#'   matrix with one row per excluded instrument. With `violation_pattern`, the
+#'   prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
+#'   explicit prior covered every column of Z in raw units; that layout now
+#'   gives an error that explains the change.
+#' @param delta Optional non-negative sensitivity magnitude. With
 #'   `scale_instrument = "residual_sd"`, delta is the direct outcome effect of
-#'   a one-residual-SD instrument shift. With `scale_instrument = "none"`, it
-#'   is the raw direct-effect coefficient. For UCI, delta supplies symmetric
-#'   bounds `[-delta, +delta]`; for LTZ without an explicit prior, it is the
-#'   standard deviation of a zero-mean normal direct-effect prior.
+#'   a one-residual-SD shift in an instrument. With `scale_instrument = "none"`,
+#'   it is the raw direct-effect coefficient. Every excluded instrument is
+#'   relaxed, so the results do not depend on the order of the instruments;
+#'   give one value per instrument to relax them by different amounts, or name
+#'   some in `grid$inst`. For UCI, delta gives the bounds `[-delta, +delta]`
+#'   on each instrument's direct effect; for LTZ without an explicit prior, it
+#'   is the standard deviation of a zero-mean normal prior on each.
 #' @param violation_pattern Optional `spliv_pattern()` object describing how the
 #'   direct effect of the instrument may vary across observations. If omitted,
 #'   LTZ/UCI use the uniform direct-effect behavior. With `bpe_design`, the
@@ -1034,12 +1212,19 @@ spliv_eval_pattern <- function(pattern, data) {
 #' @param bpe_not_applicable Behavior when the BPE eligibility checks fail. One
 #'   of `"na"` (default) to return NA estimates, or `"error"` to stop.
 #' @param scale_instrument One of `"residual_sd"` (default) or `"none"`.
-#' @param grid List controlling UCI bounds or other tuning parameters. For
-#'   scalar UCI, if `grid$delta` is supplied and
-#'   `grid$gmin`/`grid$gmax` are omitted, the package interprets `delta` as a
-#'   direct-effect bound of `[-delta, +delta]` under the chosen
-#'   `scale_instrument`. When `violation_pattern` is supplied, `grid$delta`
-#'   instead refers to theta bounds over the pattern-scaled direct effect.
+#' @param grid List of UCI settings and the confidence level:
+#'   * `level`: confidence level, between 0 and 1 (default 0.95).
+#'   * `inst`: the excluded instruments to relax (default: all).
+#'   * `delta`, or `gmin` and `gmax`: the bounds on each relaxed instrument's
+#'     direct effect, in the units of `delta` (per residual SD, or raw with
+#'     `scale_instrument = "none"`). Before spliv 0.3.2, `gmin` and `gmax` were
+#'     in raw units without a pattern. The bounds actually applied to the raw
+#'     coefficients are returned in `fit$grid$gamma_min` and `gamma_max`.
+#'   * `steps`: grid points per instrument. The UCI bounds are exact whatever
+#'     the value, because the closed form evaluates the corners of the box.
+#'
+#'   With `violation_pattern`, `delta`, `gmin` and `gmax` bound the pattern
+#'   coefficient instead.
 #'
 #' @return Object of class `spliv_fit`.
 #'
@@ -1061,6 +1246,12 @@ spliv_eval_pattern <- function(pattern, data) {
 #' leave the estimates unchanged and make HC1 and cluster standard errors
 #' marginally larger. Conley standard errors (see [spliv_conley()]) have no
 #' small-sample correction. Critical values are normal.
+#'
+#' **First stage.** UCI and LTZ fits report `fit$first_stage`, the F
+#' statistic for the excluded instruments in each treatment's first stage,
+#' computed with the fit's variance. Below 10, spliv warns: UCI and LTZ
+#' intervals assume a strong first stage, while the Anderson-Rubin test in
+#' [spliv_ri()] does not.
 #'
 #' `spliv` implements patterned sensitivity analysis for exclusion violations in
 #' IV designs with fixed effects or other residualization steps. Researchers can
@@ -1185,7 +1376,8 @@ spliv <- function(formula,
                         grid = list(),
                         .prepared = NULL,
                         .prepare_only = FALSE,
-                        .prepare_path_cache = FALSE) {
+                        .prepare_path_cache = FALSE,
+                        .check_first_stage = TRUE) {
   fe_engine <- match.arg(fe_engine)
   if (!inherits(vcov, "spliv_conley")) {
     vcov <- .normalize_vcov(vcov)$type
@@ -1197,6 +1389,16 @@ spliv <- function(formula,
   bpe_not_applicable <- match.arg(tolower(bpe_not_applicable), c("na", "error"))
   bpe_nuisance <- match.arg(bpe_nuisance)
   scale_instrument <- match.arg(scale_instrument)
+  for (arg in c("bpe_min_n_S", "bpe_min_clusters_S", "bpe_min_varZ_S", "bpe_equiv_ratio")) {
+    v <- get(arg)
+    if (!is.numeric(v) || length(v) != 1L || !is.finite(v) || v < 0) {
+      stop("`", arg, "` must be a non-negative number.")
+    }
+  }
+  if (!is.list(grid)) {
+    stop("`grid` must be a list.")
+  }
+  .validate_level(grid$level)
 
   # BPE is a design: with `bpe_design`, the model becomes the joint BPE model
   # (R/bpe_joint.R). `method = "bpe"` is its point estimate; `method = "uci"` or
@@ -1227,13 +1429,14 @@ spliv <- function(formula,
       scale_instrument = scale_instrument,
       bpe_design = if (bpe_requested) bpe_design else NULL,
       bpe_nuisance = bpe_nuisance,
-      bpe_level = grid$level %||% 0.95,
+      bpe_level = .validate_level(grid$level),
       bpe_equiv_ratio = bpe_equiv_ratio,
       bpe_min_n_S = bpe_min_n_S,
       bpe_min_clusters_S = bpe_min_clusters_S,
       bpe_min_varZ_S = bpe_min_varZ_S,
       path_method = method_core,
-      prepare_path_cache = .prepare_path_cache
+      prepare_path_cache = .prepare_path_cache,
+      check_first_stage = .check_first_stage
     )
   } else if (!inherits(.prepared, "spliv_prepared_design")) {
     stop("`.prepared` must be an internal prepared SPLIV design.")
@@ -1299,7 +1502,7 @@ spliv <- function(formula,
         Z = Z,
         mu = theta_prior$mu,
         Omega = theta_prior$Omega,
-        level = grid$level %||% 0.95,
+        level = .validate_level(grid$level),
         vcov = vcov,
         cluster_id = cluster_id,
         coef_names = colnames(X),
@@ -1347,6 +1550,7 @@ spliv <- function(formula,
           )
         ),
         bpe_diagnostics = bpe_diag,
+        first_stage = .prepared$first_stage,
         scale_instrument = scale_instrument,
         residualized_instrument_sd = residualized_instrument_sd,
         errors = err_msgs,
@@ -1362,23 +1566,19 @@ spliv <- function(formula,
       stop("Supply either `prior` or `delta` for LTZ, not both.")
     }
     if (is.null(prior) && !is.null(delta)) {
-      prior <- .scalar_ltz_prior_from_delta(
-        delta = delta,
-        X = X,
-        Z = Z,
-        residualized_instrument_sd = residualized_instrument_sd,
-        scale_instrument = scale_instrument
-      )
+      # `delta`: a zero-mean prior with SD delta on each excluded instrument
+      delta <- as.numeric(delta)
+      if (!length(delta) || any(!is.finite(delta)) || any(delta < 0)) {
+        stop("`delta` must contain non-negative finite values.")
+      }
+      prior <- list(mu = 0, Omega = delta^2)
     }
     if (is.null(prior)) {
-      stop("LTZ requires `prior`, or request BPE via `method = \"bpe\"` with a confirmatory `bpe_design()`.")
+      stop("LTZ requires `prior` or `delta`, or request BPE via `method = \"bpe\"` with a confirmatory `bpe_design()`.")
     }
-
-    mu <- prior$mu %||% prior$mu_hat
-    Omega <- prior$Omega %||% prior$omega %||% prior$omega_hat
-    if (is.null(mu) || is.null(Omega)) {
-      stop("`prior` must include mu and Omega (or omega).")
-    }
+    prior_raw <- .ltz_prior_from_user(prior, X, Z, residualized_instrument_sd, scale_instrument)
+    mu <- prior_raw$mu
+    Omega <- prior_raw$Omega
 
     ltz <- .sp_ltz_mats(
       y = y,
@@ -1386,7 +1586,7 @@ spliv <- function(formula,
       Z = Z,
       mu = mu,
       Omega = Omega,
-      level = grid$level %||% 0.95,
+      level = .validate_level(grid$level),
       vcov = vcov,
       cluster_id = cluster_id,
       coef_names = colnames(X),
@@ -1410,7 +1610,8 @@ spliv <- function(formula,
       beta_hat = ltz$beta,
       beta_iv = ltz$beta_iv,
       vcov_beta = ltz$vcov,
-      prior = list(mu = mu, Omega = Omega),
+      prior = prior_raw$user,
+      prior_raw = list(mu = mu, Omega = Omega),
       mu_used = ltz$mu_used,
       Omega_used = as.matrix(Omega),
       A = ltz$A,
@@ -1431,6 +1632,7 @@ spliv <- function(formula,
         )
       ),
       bpe_diagnostics = bpe_diag,
+      first_stage = .prepared$first_stage,
       scale_instrument = scale_instrument,
       residualized_instrument_sd = residualized_instrument_sd,
       errors = err_msgs,
@@ -1448,10 +1650,7 @@ spliv <- function(formula,
 
   if (!is.null(violation_pattern_state)) {
     theta_delta <- delta %||% grid$delta %||% NULL
-    steps <- grid$steps %||% grid$grid %||% 21
-    if (length(steps) != 1) {
-      stop("Patterned UCI currently supports a single grid length for one pattern coefficient.")
-    }
+    steps <- .validate_steps(grid$steps %||% grid$grid %||% 21, 1L)
 
     if (!is.null(theta_delta) && (is.null(grid$gmin) || is.null(grid$gmax))) {
       theta_delta <- as.numeric(theta_delta)
@@ -1478,14 +1677,15 @@ spliv <- function(formula,
       Z = Z,
       inst_idx = 1L,
       gamma_grid = gamma_grid,
-      level = grid$level %||% 0.95,
+      level = .validate_level(grid$level),
       vcov = vcov,
       cluster_id = cluster_id,
       coef_names = colnames(X),
       direct_effect = violation_pattern_state$direct_effect,
       direct_effect_names = violation_pattern_state$direct_effect_names,
       prepared_design = .prepared$iv_design,
-      df_fe = .prepared$df_fe
+      df_fe = .prepared$df_fe,
+      prepared_terms = .prepared$uci_terms
     )
     warn_msgs <- c(warn_msgs, attr(uci, "notes"))
 
@@ -1522,6 +1722,7 @@ spliv <- function(formula,
         violation_pattern = violation_pattern_info
       ),
       bpe_diagnostics = bpe_diag,
+      first_stage = .prepared$first_stage,
       scale_instrument = scale_instrument,
       residualized_instrument_sd = residualized_instrument_sd,
       errors = err_msgs,
@@ -1537,52 +1738,57 @@ spliv <- function(formula,
     grid$delta <- delta
   }
 
-  inst <- grid$inst %||% .default_uci_inst(X, Z)
-  if (is.character(inst)) {
-    if (!all(inst %in% colnames(Z))) {
-      stop("`grid$inst` contains names not in Z.")
-    }
-    inst_idx <- match(inst, colnames(Z))
-  } else {
-    inst_idx <- as.integer(inst)
-    inst <- colnames(Z)[inst_idx]
-  }
-
-  p <- length(inst_idx)
-  steps <- grid$steps %||% grid$grid %||% rep(21, p)
-  if (length(steps) == 1) {
-    steps <- rep(steps, p)
-  }
-
+  # Every excluded instrument is relaxed unless `grid$inst` names some. Bounds
+  # (`delta`, `grid$gmin`, `grid$gmax`) are per residual SD of each instrument,
+  # or raw with scale_instrument = "none"; the closed form puts the bounds at
+  # the corners of the box, which the grid always contains.
+  de <- .uci_direct_effect(.prepared, grid)
+  inst <- de$inst
+  inst_idx <- match(inst, colnames(Z))
+  p <- length(inst)
+  steps <- .validate_steps(grid$steps %||% grid$grid %||% 21, p)
   if (!is.null(grid$delta) && (is.null(grid$gmin) || is.null(grid$gmax))) {
-    bounds <- .delta_bounds_from_scale(
-      delta = grid$delta,
-      inst = inst,
-      residualized_instrument_sd = residualized_instrument_sd,
-      scale_instrument = scale_instrument
-    )
-    gmin <- grid$gmin %||% bounds$gmin
-    gmax <- grid$gmax %||% bounds$gmax
+    d <- as.numeric(grid$delta)
+    if (!length(d) || any(!is.finite(d)) || any(d < 0)) {
+      stop("`delta` must contain non-negative finite values.")
+    }
+    gmin <- grid$gmin %||% -d
+    gmax <- grid$gmax %||% d
   } else {
-    gmin <- grid$gmin %||% rep(-1, p)
-    gmax <- grid$gmax %||% rep(1, p)
+    gmin <- grid$gmin %||% -1
+    gmax <- grid$gmax %||% 1
   }
-  if (length(gmin) == 1) gmin <- rep(gmin, p)
-  if (length(gmax) == 1) gmax <- rep(gmax, p)
+  gmin <- as.numeric(gmin)
+  gmax <- as.numeric(gmax)
+  if (!length(gmin) %in% c(1L, p) || !length(gmax) %in% c(1L, p)) {
+    stop("`delta`, `grid$gmin` and `grid$gmax` must be scalars or have one value per relaxed instrument (",
+         paste(sprintf("`%s`", inst), collapse = ", "), ").")
+  }
+  gmin <- rep_len(gmin, p)
+  gmax <- rep_len(gmax, p)
+  if (any(!is.finite(c(gmin, gmax))) || any(gmin > gmax)) {
+    stop("UCI bounds must be finite with `grid$gmin <= grid$gmax`.")
+  }
+  if (isTRUE(de$no_excluded) && any(c(gmin, gmax) != 0)) {
+    stop("No excluded instrument: there is no exclusion restriction for UCI to relax.")
+  }
+  gamma_min <- gmin / de$scale
+  gamma_max <- gmax / de$scale
 
-  gamma_grid <- .make_gamma_grid(gmin = gmin, gmax = gmax, steps = steps)
+  gamma_grid <- .make_gamma_grid(gmin = gamma_min, gmax = gamma_max, steps = steps)
   uci <- .sp_uci_mats(
     y = y,
     X = X,
     Z = Z,
     inst_idx = inst_idx,
     gamma_grid = gamma_grid,
-    level = grid$level %||% 0.95,
+    level = .validate_level(grid$level),
     vcov = vcov,
     cluster_id = cluster_id,
     coef_names = colnames(X),
     prepared_design = .prepared$iv_design,
-    df_fe = .prepared$df_fe
+    df_fe = .prepared$df_fe,
+    prepared_terms = .prepared$uci_terms
   )
   warn_msgs <- c(warn_msgs, attr(uci, "notes"))
 
@@ -1601,7 +1807,10 @@ spliv <- function(formula,
     prior = prior,
     mu_used = NULL,
     Omega_used = NULL,
-    grid = c(grid, list(inst = inst, gmin = gmin, gmax = gmax, steps = steps, parameter = "gamma")),
+    grid = c(grid, list(inst = unname(inst), gmin = unname(gmin), gmax = unname(gmax),
+                        gamma_min = unname(gamma_min), gamma_max = unname(gamma_max),
+                        steps = steps, parameter = "gamma",
+                        units = if (identical(scale_instrument, "none")) "raw" else "per residual SD")),
     bpe = bpe_requested,
     violation_pattern = violation_pattern_info,
     diag = list(
@@ -1609,6 +1818,7 @@ spliv <- function(formula,
       violation_pattern = violation_pattern_info
     ),
     bpe_diagnostics = bpe_diag,
+    first_stage = .prepared$first_stage,
     scale_instrument = scale_instrument,
     residualized_instrument_sd = residualized_instrument_sd,
     errors = err_msgs,
@@ -1624,10 +1834,25 @@ spliv <- function(formula,
 print.spliv_fit <- function(x, ...) {
   cat("spliv fit\n")
   cat("  method:", x$method, "\n")
+  n <- NROW(x$internals$X)
+  vc <- if (is.character(x$vcov)) x$vcov else "conley"
+  cat("  observations:", n, "; standard errors:", vc, "\n")
   if (!is.null(x$fe)) {
     cat("  FE:", deparse(x$fe), "(engine:", x$fe_engine, ")\n")
   }
-  if (isTRUE(x$bpe) && identical(x$method, "bpe")) {
+  delta <- x$grid$delta
+  if (!is.null(delta) && !isTRUE(x$bpe)) {
+    cat("  delta:", paste(format(signif(delta, 4)), collapse = ", "),
+        if (identical(x$scale_instrument, "none")) "(raw units)" else "(per residual SD of the instrument)", "\n")
+  }
+  if (!is.null(x$first_stage)) {
+    cat("  first-stage F:", paste(paste0(x$first_stage$treatment, " ", format(signif(x$first_stage$F, 4))),
+                                  collapse = "; "), "\n")
+  }
+  if (isTRUE(x$bpe) && identical(x$method, "bpe") && !is.null(delta) && any(delta > 0)) {
+    cat("  transport assumption relaxed: normal prior with SD", format(signif(delta, 4)),
+        "on how much larger the direct effect is outside the subset (per SD of the instrument)\n")
+  } else if (isTRUE(x$bpe) && identical(x$method, "bpe")) {
     cat("  transport assumption: the instrument's direct effect is the same inside and outside the subset\n")
   } else if (isTRUE(x$bpe) && !is.null(x$violation_pattern)) {
     cat("  transport violation:", x$violation_pattern$name,

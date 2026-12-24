@@ -16,3 +16,4 @@
 ^CITATION\.cff$
 ^_pkgdown\.yml$
 ^spliv-reference-manual-.*\.pdf$
+^cran-comments\.md$

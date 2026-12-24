@@ -557,7 +557,7 @@ test_that("patterned sensitivity errors clearly for unsupported multiple targets
       delta = 0.2,
       violation_pattern = patterned
     ),
-    "one endogenous treatment and one instrument"
+    "one endogenous treatment and one instrument|not identified"
   )
 })
 

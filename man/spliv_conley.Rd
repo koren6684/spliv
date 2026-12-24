@@ -8,7 +8,7 @@ spliv_conley(
   lat,
   lon,
   cutoff,
-  kernel = c("uniform", "bartlett"),
+  kernel = c("bartlett", "uniform"),
   unit = NULL,
   time = NULL,
   lag = 0,
@@ -22,8 +22,10 @@ are projected coordinates (northing and easting) in kilometers.}
 
 \item{cutoff}{Distance cutoff in kilometers.}
 
-\item{kernel}{Spatial kernel: \code{"uniform"} (weight 1 within the cutoff) or
-\code{"bartlett"} (weight \code{1 - d / cutoff}).}
+\item{kernel}{Spatial kernel: \code{"bartlett"} (default; weight \code{1 - d / cutoff})
+or \code{"uniform"} (weight 1 within the cutoff). The uniform kernel more often
+gives a covariance matrix that is not positive semidefinite, which spliv
+then repairs. The default was \code{"uniform"} before spliv 0.3.2.}
 
 \item{unit, time}{Unit and period identifiers, as one-sided formulas or
 column names. \code{time} defines the periods within which spatial

@@ -25,13 +25,20 @@ bpe_validate_design(
 \item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
 appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
 a transformation such as \code{log(y)}; rows where it is not finite are dropped
-with a message.}
+with a message. The instruments follow the outcome equation's intercept:
+\code{y ~ x - 1 | z} fits no intercept in either equation. A control collinear
+with other controls or the fixed effects is dropped with a warning; a
+treatment or excluded instrument that is collinear, or that the fixed
+effects absorb, is an error.}
 
 \item{data}{Data frame.}
 
 \item{design}{A \code{bpe_design()} object.}
 
-\item{fe}{Optional one-sided formula of fixed effects.}
+\item{fe}{Optional one-sided formula of fixed effects, such as
+\code{~ unit + year}. \code{a^b} adds the interaction of \code{a} and \code{b} as one fixed
+effect, as in fixest. Other fixest syntax (varying slopes) is not
+supported.}
 
 \item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
 
@@ -40,7 +47,10 @@ specification for Conley spatial and serial standard errors. See
 "Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
 corrections.}
 
-\item{cluster}{Cluster ids or one-sided formula, required when \code{vcov = "cluster"}.}
+\item{cluster}{One-sided formula naming the cluster variable (\code{~ state}),
+or a vector with one cluster id per row of \code{data}. Rows with a missing
+cluster id are dropped. Required when \code{vcov = "cluster"} and ignored, with
+a warning, otherwise. Multiway clustering is not supported.}
 
 \item{bpe_nuisance}{\code{"by_subset"} (default) estimates fixed effects,
 controls, and the intercept separately inside and outside the subset, as

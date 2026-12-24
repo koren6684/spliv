@@ -66,8 +66,12 @@
   X <- stats::model.matrix(stats::delete.response(stats::terms(main_f)), data = mf_all)
   Z <- stats::model.matrix(stats::terms(inst_f), data = mf_all)
 
-  if (!"(Intercept)" %in% colnames(Z)) {
+  # The instruments mirror the outcome equation's intercept: added when the
+  # outcome equation has one, removed when it is suppressed (y ~ x - 1 | z).
+  if ("(Intercept)" %in% colnames(X) && !"(Intercept)" %in% colnames(Z)) {
     Z <- cbind("(Intercept)" = 1, Z)
+  } else if (!"(Intercept)" %in% colnames(X) && "(Intercept)" %in% colnames(Z)) {
+    Z <- Z[, colnames(Z) != "(Intercept)", drop = FALSE]
   }
 
   list(
