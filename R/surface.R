@@ -90,7 +90,7 @@ spliv_sensitivity_surface <- function(formula,
 
   # ---- Base design, prepared once ------------------------------------------
   prepared <- do.call(.spliv_impl, c(
-    list(formula = formula, data = data, method = "uci", delta = 0,
+    list(formula = formula, data = data, method = method, delta = 0,
          violation_pattern = if (identical(method, "ltz")) violation_pattern else NULL,
          .prepare_only = TRUE),
     dots

@@ -247,11 +247,19 @@
 #'   roughly a factor of `1 / w`. The weight describes the shift in the
 #'   estimate; UCI intervals also depend on how the pattern changes the
 #'   standard error, so it guides the comparison of intervals without making
-#'   them equal. With several excluded instruments, \eqn{\tilde z} is the
-#'   excluded part of the first-stage fitted value, so the same relation holds
-#'   for direct effects proportional to the first-stage coefficients;
-#'   `effective_weight_by_instrument` gives each instrument's own weight, and
-#'   `normalize = "effective"` uses the first-stage weight.
+#'   them equal.
+#'
+#'   With several excluded instruments, a direct effect \eqn{\theta_k d_i
+#'   \tilde z_{ik}} of instrument \eqn{k} moves the estimate by \eqn{\theta_k
+#'   A_k(d)}, with \eqn{A_k(d) = \sum_i \hat x_i d_i \tilde z_{ik} / \sum_i
+#'   \hat x_i^2} and \eqn{\hat x} the residualized first-stage fitted value.
+#'   For UCI, where `delta` bounds every coefficient, the weight compares the
+#'   largest shifts, \eqn{w = \sum_k |A_k(d)| / \sum_k |A_k(1)|}; for LTZ,
+#'   where `delta` is the prior SD of every coefficient, it compares the SDs of
+#'   the shift, \eqn{w = \sqrt{\sum_k A_k(d)^2 / \sum_k A_k(1)^2}}. Both use
+#'   the same `delta` for every instrument and equal the weight above when there
+#'   is one. `effective_weight_by_instrument` gives \eqn{A_k(d) / A_k(1)}, the
+#'   weight when only instrument \eqn{k} has a direct effect.
 #' @param center Logical; if `TRUE`, subtracts the estimation-sample mean before
 #'   normalization.
 #' @param pre_specified Logical indicator for whether the pattern was chosen
@@ -712,7 +720,9 @@ spliv_eval_pattern <- function(pattern, data) {
                                        residualized_instrument_sd,
                                        scale_instrument,
                                        W = NULL,
-                                       fe_present = FALSE) {
+                                       fe_present = FALSE,
+                                       method = c("uci", "ltz")) {
+  method <- match.arg(method)
   if (!inherits(violation_pattern, "spliv_pattern")) {
     stop("`violation_pattern` must inherit from class `spliv_pattern`.")
   }
@@ -746,23 +756,27 @@ spliv_eval_pattern <- function(pattern, data) {
   }, numeric(nrow(Z)))
   z_scaled <- matrix(z_scaled, nrow = nrow(Z), dimnames = list(NULL, z_names))
 
-  # Effective weight: the pattern's mean weighted by identifying variation.
-  # With one instrument, a patterned direct effect of delta moves the treatment
-  # estimate as much as a uniform direct effect of w * delta. With several, the
-  # weight is taken along the first-stage fitted value f = Z_tilde pi_hat: a
-  # patterned direct effect proportional to the first-stage coefficients moves
-  # the estimate w times as much as the uniform one. Each instrument's own
-  # weight is reported too.
+  # Effective weight: how much the pattern moves the treatment estimate relative
+  # to a uniform direct effect of the same delta. A direct effect theta_k on
+  # instrument k moves the estimate by theta_k * A_k(d), with
+  # A_k(d) = sum(xhat * d * z_k) / sum(xhat^2). UCI bounds every theta_k by delta,
+  # so the largest shift is delta * sum |A_k(d)|; LTZ gives every theta_k the
+  # prior SD delta, so the shift has SD delta * sqrt(sum A_k(d)^2). With one
+  # instrument both reduce to sum(z^2 * d) / sum(z^2).
   d <- as.numeric(pattern_eval$values)
-  z2 <- z_resid^2
-  weight_by_instrument <- stats::setNames(colSums(z2 * d) / colSums(z2), z_names)
   if (q == 1L) {
-    effective_weight <- weight_by_instrument[[1]]
+    z2 <- z_resid[, 1]^2
+    effective_weight <- sum(z2 * d) / sum(z2)
+    weight_by_instrument <- stats::setNames(effective_weight, z_names)
   } else {
     x_resid <- .bpe_residualize_vector(X[, targets$x_name, drop = TRUE], W_sub = W, fe_present = fe_present)
-    pi_hat <- tryCatch(qr.coef(qr(z_resid), x_resid), error = function(e) rep(NA_real_, q))
-    f2 <- as.numeric(z_resid %*% ifelse(is.na(pi_hat), 0, pi_hat))^2
-    effective_weight <- if (sum(f2) > 0) sum(f2 * d) / sum(f2) else NA_real_
+    pi_hat <- tryCatch(qr.coef(qr(z_scaled), x_resid), error = function(e) rep(NA_real_, q))
+    x_hat <- as.numeric(z_scaled %*% ifelse(is.na(pi_hat), 0, pi_hat))
+    shift_d <- colSums(x_hat * d * z_scaled)
+    shift_1 <- colSums(x_hat * z_scaled)
+    size <- if (identical(method, "ltz")) function(a) sqrt(sum(a^2)) else function(a) sum(abs(a))
+    effective_weight <- if (size(shift_1) > 0) size(shift_d) / size(shift_1) else NA_real_
+    weight_by_instrument <- stats::setNames(ifelse(shift_1 == 0, NA_real_, shift_d / shift_1), z_names)
   }
   effective_scale <- 1
   if (identical(violation_pattern$normalize, "effective")) {
@@ -1027,7 +1041,8 @@ spliv_eval_pattern <- function(pattern, data) {
       residualized_instrument_sd = residualized_instrument_sd,
       scale_instrument = scale_instrument,
       W = W,
-      fe_present = !is.null(fe)
+      fe_present = !is.null(fe),
+      method = path_method %||% "uci"
     )
     violation_pattern_info <- violation_pattern_state$info
     warn_msgs <- c(warn_msgs, violation_pattern_state$warnings %||% character(0))

@@ -85,7 +85,7 @@ uniform$estimates
 
 Use a theory-motivated `spliv_pattern()` to allow the possible direct effect to vary with an observed exposure. The package supports both bounded UCI and local-to-zero (LTZ) sensitivity.
 
-Every patterned fit reports the pattern's effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same `delta`. With one instrument, a pattern with effective weight `w` moves the estimate as much as a uniform direct effect of `w * delta`, so patterned tipping points are close to the uniform tipping point divided by `w` (the standard errors differ, so the intervals are not identical). Under the default `normalize = "mean_abs"`, `delta` is the average direct effect; under `normalize = "max_abs"`, it is the direct effect where the pattern peaks and `w` can be small; `normalize = "effective"` sets `w = 1`.
+Every patterned fit reports the pattern's effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same `delta`. A pattern with effective weight `w` moves the estimate as much as a uniform direct effect of `w * delta`, with one instrument or several, so patterned tipping points are close to the uniform tipping point divided by `w` (the standard errors differ, so the intervals are not identical). Under the default `normalize = "mean_abs"`, `delta` is the average direct effect; under `normalize = "max_abs"`, it is the direct effect where the pattern peaks and `w` can be small; `normalize = "effective"` sets `w = 1`.
 
 ```r
 pattern <- spliv_pattern(

@@ -57,11 +57,19 @@ effect of \code{w * delta}, so patterned and uniform tipping points differ by
 roughly a factor of \code{1 / w}. The weight describes the shift in the
 estimate; UCI intervals also depend on how the pattern changes the
 standard error, so it guides the comparison of intervals without making
-them equal. With several excluded instruments, \eqn{\tilde z} is the
-excluded part of the first-stage fitted value, so the same relation holds
-for direct effects proportional to the first-stage coefficients;
-\code{effective_weight_by_instrument} gives each instrument's own weight, and
-\code{normalize = "effective"} uses the first-stage weight.}
+them equal.
+
+With several excluded instruments, a direct effect \eqn{\theta_k d_i
+  \tilde z_{ik}} of instrument \eqn{k} moves the estimate by \eqn{\theta_k
+  A_k(d)}, with \eqn{A_k(d) = \sum_i \hat x_i d_i \tilde z_{ik} / \sum_i
+  \hat x_i^2} and \eqn{\hat x} the residualized first-stage fitted value.
+For UCI, where \code{delta} bounds every coefficient, the weight compares the
+largest shifts, \eqn{w = \sum_k |A_k(d)| / \sum_k |A_k(1)|}; for LTZ,
+where \code{delta} is the prior SD of every coefficient, it compares the SDs of
+the shift, \eqn{w = \sqrt{\sum_k A_k(d)^2 / \sum_k A_k(1)^2}}. Both use
+the same \code{delta} for every instrument and equal the weight above when there
+is one. \code{effective_weight_by_instrument} gives \eqn{A_k(d) / A_k(1)}, the
+weight when only instrument \eqn{k} has a direct effect.}
 
 \item{center}{Logical; if \code{TRUE}, subtracts the estimation-sample mean before
 normalization.}

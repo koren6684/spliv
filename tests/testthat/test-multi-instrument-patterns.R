@@ -128,20 +128,70 @@ test_that("results do not depend on the order of the instruments", {
   }
 })
 
-test_that("with several instruments the effective weight follows the first stage", {
+test_that("with several instruments the effective weight compares shifts in the estimate", {
   d <- make_two_iv()
-  fit <- spliv(y ~ x + w | z1 + z2 + w, d, delta = 0.1, vcov = "hc1", violation_pattern = exposure)
-  dv <- d$exposure / mean(abs(d$exposure))
-  zt <- sapply(c("z1", "z2"), function(v) stats::resid(stats::lm(stats::reformulate("w", v), d)))
-  xt <- stats::resid(stats::lm(x ~ w, d))
-  f <- drop(zt %*% stats::coef(stats::lm(xt ~ zt - 1)))
-  expect_equal(fit$violation_pattern$effective_weight, sum(f^2 * dv) / sum(f^2), tolerance = 1e-8)
-  expect_equal(unname(fit$violation_pattern$effective_weight_by_instrument),
-               unname(colSums(zt^2 * dv) / colSums(zt^2)), tolerance = 1e-8)
+  # Shift in the estimate per unit of each theta, by 2SLS of the direct-effect
+  # regressor itself on the treatment
+  shifts <- function(dvec) {
+    G <- hand_pattern_G(d, dvec)
+    sapply(1:2, function(k) {
+      d$g <- G[, k]
+      stats::coef(fixest::feols(g ~ w | x ~ z1 + z2, d))[["fit_x"]]
+    })
+  }
+  a_d <- shifts(d$exposure)
+  a_1 <- shifts(rep(1, nrow(d)))
+  uci <- spliv(y ~ x + w | z1 + z2 + w, d, method = "uci", delta = 0.1, vcov = "hc1", violation_pattern = exposure)
+  ltz <- spliv(y ~ x + w | z1 + z2 + w, d, method = "ltz", delta = 0.1, vcov = "hc1", violation_pattern = exposure)
+  expect_equal(uci$violation_pattern$effective_weight, sum(abs(a_d)) / sum(abs(a_1)), tolerance = 1e-8)
+  expect_equal(ltz$violation_pattern$effective_weight, sqrt(sum(a_d^2) / sum(a_1^2)), tolerance = 1e-8)
+  expect_equal(unname(uci$violation_pattern$effective_weight_by_instrument), a_d / a_1, tolerance = 1e-8)
+})
 
+test_that("the effective weight turns uniform tipping points into patterned ones with two instruments", {
+  d <- make_two_iv()
+  tip <- function(m, p, dat = d) spliv_tipping_point(spliv_sensitivity_path(
+    y ~ x + w | z1 + z2 + w, dat, method = m, delta_grid = c(0, 1), vcov = "hc1", violation_pattern = p))[["x"]]
+  w_of <- function(m, p, dat = d) spliv(y ~ x + w | z1 + z2 + w, dat, method = m, delta = 0.1, vcov = "hc1",
+                                        violation_pattern = p)$violation_pattern$effective_weight
+  # A pattern concentrated where the instruments vary most
+  d$tail <- as.numeric(d$z1^2 + (d$z2 / 3)^2 > 3)
+  tail_p <- spliv_pattern("tail", ~ tail, rationale = "Direct effect at extreme values.")
+  expect_gt(w_of("uci", tail_p), 1.5)
+
+  # LTZ: the prior adds delta^2 * sum(A_k^2) to the variance, so this is exact
+  expect_equal(tip("ltz", tail_p) * w_of("ltz", tail_p), tip("ltz", uniform), tolerance = 1e-6)
+  # UCI: exact up to the change in the standard error across theta
+  expect_equal(tip("uci", tail_p) * w_of("uci", tail_p), tip("uci", uniform), tolerance = 0.05)
+
+  # The rule holds when the instruments differ in strength and one first-stage
+  # coefficient is negative, where a first-stage-variation weight does not
+  set.seed(4)
+  n <- 4000
+  g <- data.frame(z1 = rnorm(n), w = rnorm(n), far = rbinom(n, 1, 0.3))
+  g$z2 <- 0.6 * g$z1 + rnorm(n) * (1 + 2 * g$far)
+  e <- rnorm(n)
+  g$x <- 0.8 * g$z1 - 0.2 * g$z2 + 0.3 * g$w + 0.4 * e + rnorm(n)
+  g$y <- 0.6 * g$x + e
+  far <- spliv_pattern("far", ~ far, rationale = "Direct effect far away.")
+  expect_equal(tip("uci", far, g) * w_of("uci", far, g), tip("uci", uniform, g), tolerance = 0.05)
+})
+
+test_that("normalize = 'effective' makes patterned and uniform results equivalent with two instruments", {
+  d <- make_two_iv()
   eff <- spliv_pattern("exposure", ~ exposure, rationale = "x", normalize = "effective")
-  fe <- spliv(y ~ x + w | z1 + z2 + w, d, delta = 0.1, vcov = "hc1", violation_pattern = eff)
-  expect_equal(fe$violation_pattern$effective_weight, 1)
+  for (m in c("uci", "ltz")) {
+    fe <- spliv(y ~ x + w | z1 + z2 + w, d, method = m, delta = 0.1, vcov = "hc1", violation_pattern = eff)
+    expect_equal(fe$violation_pattern$effective_weight, 1)
+  }
+  un <- spliv(y ~ x + w | z1 + z2 + w, d, method = "ltz", delta = 0.1, vcov = "hc1")
+  expect_equal(fe$estimates$conf.low[fe$estimates$term == "x"],
+               un$estimates$conf.low[un$estimates$term == "x"], tolerance = 1e-8)
+
+  # An LTZ surface rescales the pattern as an LTZ fit does
+  s <- spliv_sensitivity_surface(y ~ x + w | z1 + z2 + w, d, method = "ltz", delta_grid = 0.1, mean_grid = 0,
+                                 vcov = "hc1", violation_pattern = eff)
+  expect_equal(s$conf.low, fe$estimates$conf.low[fe$estimates$term == "x"], tolerance = 1e-8)
 })
 
 test_that("paths, tipping points and surfaces work with a pattern and two instruments", {

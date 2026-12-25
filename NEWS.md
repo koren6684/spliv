@@ -11,9 +11,14 @@
   per instrument and a scalar, vector or matrix `Omega`. Paths, exact tipping
   points and sensitivity surfaces follow. Before, a pattern required exactly
   one excluded instrument.
-- Fits with a pattern report `effective_weight_by_instrument`. With several
-  instruments, `effective_weight` is taken along the first-stage fitted value,
-  and `normalize = "effective"` uses it; with one instrument it is unchanged.
+- With several instruments, a pattern's `effective_weight` compares how far the
+  estimate can move under the pattern and under a uniform direct effect with the
+  same `delta` for every instrument: the largest shifts for UCI, the SDs of the
+  shift for LTZ. Dividing the uniform tipping point by it gives the patterned
+  tipping point, exactly for LTZ and up to changes in the standard error for
+  UCI. `normalize = "effective"` uses it, and `effective_weight_by_instrument`
+  gives the weight when only one instrument has a direct effect. With one
+  instrument the weight is unchanged.
 - LTZ sensitivity surfaces without a pattern now work with several excluded
   instruments, giving each instrument's direct effect the same prior mean and
   SD.
