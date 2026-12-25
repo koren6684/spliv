@@ -525,7 +525,7 @@ test_that("LTZ and UCI store patterned-sensitivity metadata", {
   expect_equal(fit_uci$violation_pattern$endogenous_treatment, "x")
 })
 
-test_that("patterned sensitivity errors clearly for unsupported multiple targets", {
+test_that("patterned sensitivity takes several instruments but one endogenous treatment", {
   d_multi_z <- make_pattern_sensitivity_data(n = 3000, seed = 49)
   d_multi_z$z2 <- d_multi_z$z + rnorm(nrow(d_multi_z))
   patterned <- spliv_pattern(
@@ -534,17 +534,17 @@ test_that("patterned sensitivity errors clearly for unsupported multiple targets
     rationale = "Theory implies larger direct effects in higher-exposure areas."
   )
 
-  expect_error(
-    spliv(
-      y ~ x + w | z + z2 + w,
-      data = d_multi_z,
-      method = "uci",
-      vcov = "hc1",
-      delta = 0.2,
-      violation_pattern = patterned
-    ),
-    "one endogenous treatment and one instrument"
+  # Since 0.3.2.9000 each excluded instrument gets its own patterned direct
+  # effect (test-multi-instrument-patterns.R checks the numbers)
+  fit_multi_z <- spliv(
+    y ~ x + w | z + z2 + w,
+    data = d_multi_z,
+    method = "uci",
+    vcov = "hc1",
+    delta = 0.2,
+    violation_pattern = patterned
   )
+  expect_equal(fit_multi_z$violation_pattern$instrument, c("z", "z2"))
 
   d_multi_x <- make_pattern_sensitivity_data(n = 3000, seed = 50)
   d_multi_x$x2 <- 0.7 * d_multi_x$z + 0.3 * d_multi_x$w + rnorm(nrow(d_multi_x))
@@ -557,7 +557,7 @@ test_that("patterned sensitivity errors clearly for unsupported multiple targets
       delta = 0.2,
       violation_pattern = patterned
     ),
-    "one endogenous treatment and one instrument|not identified"
+    "one endogenous treatment|not identified"
   )
 })
 

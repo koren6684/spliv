@@ -22,7 +22,9 @@
 #' direct effect reaches. `pattern` is a function that takes one value of the
 #' parameter and returns a [spliv_pattern()]. With `method = "ltz"`, the axes
 #' are the prior SD (`delta_grid`) and the prior mean (`mean_grid`) of the
-#' direct effect, with or without a single `violation_pattern`.
+#' direct effect, with or without a single `violation_pattern`. With several
+#' excluded instruments, each instrument's direct effect gets that prior mean
+#' and SD, independently, as a scalar LTZ prior does.
 #'
 #' Both work with a `bpe_design` passed through `...`, in which case the
 #' direct effect is the BPE transport violation.
@@ -127,13 +129,13 @@ spliv_sensitivity_surface <- function(formula,
       tm <- terms_for(G)
       lo <- hi <- numeric(length(delta_grid))
       for (k in seq_along(delta_grid)) {
-        ev <- .iv_sensitivity_eval(tm, j, .uci_box_points(tm, delta_grid[k]))
+        ev <- .iv_sensitivity_eval(tm, j, .uci_box_points(tm, rep(delta_grid[k], ncol(G))))
         lo[k] <- min(ev$estimate - zcrit * ev$se)
         hi[k] <- max(ev$estimate + zcrit * ev$se)
       }
       rows[[i]] <- data.frame(x = pattern_values[[i]], y = delta_grid, conf.low = lo, conf.high = hi)
-      frontier[i] <- .exact_tipping_points(tm, method = "uci", level = level, g1 = 1,
-                                           Omega1 = matrix(1, 1, 1), coef_names = colnames(X))[[j]]
+      frontier[i] <- .exact_tipping_points(tm, method = "uci", level = level, g1 = rep(1, ncol(G)),
+                                           Omega1 = diag(1, ncol(G)), coef_names = colnames(X))[[j]]
     }
     out <- do.call(rbind, rows)
     out$estimate <- NA_real_
@@ -144,25 +146,28 @@ spliv_sensitivity_surface <- function(formula,
     if (is.null(mean_grid) || !length(mean_grid)) {
       stop("LTZ surfaces need `mean_grid`, the prior means of the direct effect.")
     }
+    # One direct effect per excluded instrument (patterned or uniform), each
+    # with prior mean x and prior SD y, independently: the estimate moves by
+    # sum_k A_jk m and its variance grows by y^2 sum_k A_jk^2.
     state <- prepared$violation_pattern_state
     if (!is.null(state)) {
       G <- as.matrix(state$direct_effect)
-      s <- 1
+      s <- rep(1, ncol(G))
     } else {
       z_name <- .spliv_excluded_instruments(X, Z)
-      if (length(z_name) != 1L) {
-        stop("LTZ surfaces without a pattern need exactly one excluded instrument.")
-      }
       G <- Z[, z_name, drop = FALSE]
-      s <- if (identical(prepared$scale_instrument, "none")) 1 else 1 / prepared$residualized_instrument_sd[[z_name]]
+      s <- if (identical(prepared$scale_instrument, "none")) rep(1, length(z_name)) else
+        1 / as.numeric(prepared$residualized_instrument_sd[z_name])
     }
     tm <- terms_for(G)
     b0 <- tm$beta0[j]
-    a <- tm$A[j, 1] * s
+    a_k <- tm$A[j, ] * s
+    a <- sum(a_k)
+    a_sd <- sqrt(sum(a_k^2))
     V0 <- tm$vcov0[j, j]
     grid <- expand.grid(x = as.numeric(mean_grid), y = delta_grid)
     est <- b0 - a * grid$x
-    se <- sqrt(V0 + a^2 * grid$y^2)
+    se <- sqrt(V0 + a_sd^2 * grid$y^2)
     out <- data.frame(x = grid$x, y = grid$y, conf.low = est - zcrit * se, conf.high = est + zcrit * se,
                       estimate = est)
     baseline <- b0
@@ -172,7 +177,7 @@ spliv_sensitivity_surface <- function(formula,
     reach <- (b0 - a * m)^2 / zcrit^2 - V0
     frontier <- data.frame(
       x = m,
-      y = ifelse(reach <= 0, 0, if (a == 0) Inf else sqrt(pmax(reach, 0)) / abs(a))
+      y = ifelse(reach <= 0, 0, if (a_sd == 0) Inf else sqrt(pmax(reach, 0)) / a_sd)
     )
   }
 

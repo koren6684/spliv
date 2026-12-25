@@ -57,7 +57,11 @@ effect of \code{w * delta}, so patterned and uniform tipping points differ by
 roughly a factor of \code{1 / w}. The weight describes the shift in the
 estimate; UCI intervals also depend on how the pattern changes the
 standard error, so it guides the comparison of intervals without making
-them equal.}
+them equal. With several excluded instruments, \eqn{\tilde z} is the
+excluded part of the first-stage fitted value, so the same relation holds
+for direct effects proportional to the first-stage coefficients;
+\code{effective_weight_by_instrument} gives each instrument's own weight, and
+\code{normalize = "effective"} uses the first-stage weight.}
 
 \item{center}{Logical; if \code{TRUE}, subtracts the estimation-sample mean before
 normalization.}

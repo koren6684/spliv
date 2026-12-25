@@ -63,7 +63,9 @@ parameter of a family of violation patterns, such as how far a spatial
 direct effect reaches. \code{pattern} is a function that takes one value of the
 parameter and returns a \code{\link[=spliv_pattern]{spliv_pattern()}}. With \code{method = "ltz"}, the axes
 are the prior SD (\code{delta_grid}) and the prior mean (\code{mean_grid}) of the
-direct effect, with or without a single \code{violation_pattern}.
+direct effect, with or without a single \code{violation_pattern}. With several
+excluded instruments, each instrument's direct effect gets that prior mean
+and SD, independently, as a scalar LTZ prior does.
 
 Both work with a \code{bpe_design} passed through \code{...}, in which case the
 direct effect is the BPE transport violation.

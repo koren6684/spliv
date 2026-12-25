@@ -64,7 +64,8 @@ for the direct effects of the excluded instruments, in the units of
 \code{scale_instrument = "none"}. A scalar \code{mu} applies to every excluded
 instrument; \code{Omega} may be a scalar, a vector of variances or a square
 matrix with one row per excluded instrument. With \code{violation_pattern}, the
-prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
+prior is over the pattern coefficients, one per excluded instrument, in the
+same layout. Before spliv 0.3.2 an
 explicit prior covered every column of Z in raw units; that layout now
 gives an error that explains the change.}
 
@@ -80,8 +81,12 @@ is the standard deviation of a zero-mean normal prior on each.}
 
 \item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
 direct effect of the instrument may vary across observations. If omitted,
-LTZ/UCI use the uniform direct-effect behavior. With \code{bpe_design}, the
-pattern shapes the transport violation outside the subset.}
+LTZ/UCI use the uniform direct-effect behavior. With several excluded
+instruments, each gets a direct effect with the same pattern and its own
+coefficient: \code{delta} bounds each coefficient (UCI) or is the prior SD of
+each (LTZ), as in uniform sensitivity, and \code{grid$inst} cannot be used.
+With \code{bpe_design}, the pattern shapes the transport violation outside the
+subset.}
 
 \item{bpe_design}{A pre-specified \code{bpe_design()} object. Supplying it turns
 the model into the joint BPE model: the subset interaction
