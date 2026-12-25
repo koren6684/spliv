@@ -1,3 +1,30 @@
+# spliv (development version)
+
+## New features
+
+- Patterned sensitivity (`violation_pattern`) now works with several excluded
+  instruments. Each instrument gets a direct effect with the same pattern and
+  its own coefficient, scaled per residual SD of that instrument. For UCI,
+  `delta` (a scalar or one value per instrument) bounds each coefficient and
+  the interval spans the box, as in uniform UCI; for LTZ, `delta` is the prior
+  SD of each coefficient, and an explicit `prior` takes a scalar or one mean
+  per instrument and a scalar, vector or matrix `Omega`. Paths, exact tipping
+  points and sensitivity surfaces follow. Before, a pattern required exactly
+  one excluded instrument.
+- With several instruments, a pattern's `effective_weight` compares how far the
+  estimate can move under the pattern and under a uniform direct effect with the
+  same `delta` for every instrument: the largest shifts for UCI, the SDs of the
+  shift for LTZ. Dividing the uniform tipping point by it gives the patterned
+  tipping point, exactly for LTZ and up to changes in the standard error for
+  UCI. `normalize = "effective"` uses it, and `effective_weight_by_instrument`
+  gives the weight when only one instrument has a direct effect. With one
+  instrument the weight is unchanged.
+- LTZ sensitivity surfaces without a pattern now work with several excluded
+  instruments, giving each instrument's direct effect the same prior mean and
+  SD.
+- `grid$inst` with a pattern that would relax only some excluded instruments
+  now gives an error instead of being ignored.
+
 # spliv 0.3.2
 
 This release fixes the remaining defects from the independent audit of 0.3.0,

@@ -248,6 +248,18 @@
 #'   estimate; UCI intervals also depend on how the pattern changes the
 #'   standard error, so it guides the comparison of intervals without making
 #'   them equal.
+#'
+#'   With several excluded instruments, a direct effect \eqn{\theta_k d_i
+#'   \tilde z_{ik}} of instrument \eqn{k} moves the estimate by \eqn{\theta_k
+#'   A_k(d)}, with \eqn{A_k(d) = \sum_i \hat x_i d_i \tilde z_{ik} / \sum_i
+#'   \hat x_i^2} and \eqn{\hat x} the residualized first-stage fitted value.
+#'   For UCI, where `delta` bounds every coefficient, the weight compares the
+#'   largest shifts, \eqn{w = \sum_k |A_k(d)| / \sum_k |A_k(1)|}; for LTZ,
+#'   where `delta` is the prior SD of every coefficient, it compares the SDs of
+#'   the shift, \eqn{w = \sqrt{\sum_k A_k(d)^2 / \sum_k A_k(1)^2}}. Both use
+#'   the same `delta` for every instrument and equal the weight above when there
+#'   is one. `effective_weight_by_instrument` gives \eqn{A_k(d) / A_k(1)}, the
+#'   weight when only instrument \eqn{k} has a direct effect.
 #' @param center Logical; if `TRUE`, subtracts the estimation-sample mean before
 #'   normalization.
 #' @param pre_specified Logical indicator for whether the pattern was chosen
@@ -559,18 +571,12 @@ spliv_eval_pattern <- function(pattern, data) {
   target_x <- setdiff(x_names, setdiff(colnames(Z), "(Intercept)"))
   if (length(target_x) != 1) {
     stop(
-      "Patterned sensitivity currently supports one endogenous treatment and one instrument. ",
+      "Patterned sensitivity currently supports one endogenous treatment. ",
       "Please fit a model with exactly one endogenous regressor."
     )
   }
-  if (length(z_names) != 1) {
-    stop(
-      "Patterned sensitivity currently supports one endogenous treatment and one instrument. ",
-      "Please fit a model with exactly one excluded instrument."
-    )
-  }
 
-  list(x_name = target_x[[1]], z_name = z_names[[1]])
+  list(x_name = target_x[[1]], z_names = z_names)
 }
 
 .spliv_pattern_scale_vector <- function(z_vec, z_name, residualized_instrument_sd, scale_instrument) {
@@ -587,7 +593,14 @@ spliv_eval_pattern <- function(pattern, data) {
   list(values = z_vec / sd_inst, scale_factor = sd_inst)
 }
 
-.coerce_pattern_ltz_prior <- function(prior, delta = NULL) {
+# LTZ prior on the patterned direct effects, one per excluded instrument ------
+# `mu` is a scalar (the same mean for every instrument) or one value per
+# instrument; `Omega` is a scalar, one variance per instrument, or a q x q
+# matrix. `delta` gives mean zero and variance delta^2 for each instrument,
+# independently. All are per residual SD of each instrument (raw units with
+# scale_instrument = "none"), scaled by the normalized pattern.
+.coerce_pattern_ltz_prior <- function(prior, delta = NULL, instruments = "z") {
+  q <- length(instruments)
   if (!is.null(prior) && !is.null(delta)) {
     stop("Supply either `prior` or `delta` for LTZ patterned sensitivity, not both.")
   }
@@ -596,29 +609,42 @@ spliv_eval_pattern <- function(pattern, data) {
     mu <- prior$mu %||% prior$mu_hat %||% NULL
     Omega <- prior$Omega %||% prior$omega %||% prior$omega_hat %||% NULL
     if (is.null(mu) || is.null(Omega)) {
-      stop("Patterned LTZ requires scalar `prior$mu` and `prior$Omega` (or `omega`).")
+      stop("Patterned LTZ requires `prior$mu` and `prior$Omega` (or `omega`).")
     }
     mu <- as.numeric(mu)
-    if (length(mu) != 1 || !is.finite(mu)) {
-      stop("Patterned LTZ currently requires a scalar prior mean for the violation pattern.")
+    if (length(mu) == 1L) mu <- rep(mu, q)
+    if (length(mu) != q || any(!is.finite(mu))) {
+      stop("Patterned LTZ needs a finite prior mean: a scalar or one value per excluded instrument (",
+           paste(sprintf("`%s`", instruments), collapse = ", "), ").")
     }
-    if (is.numeric(Omega) && length(Omega) == 1) {
-      Omega <- matrix(as.numeric(Omega), 1, 1)
+    if (!is.matrix(Omega)) {
+      Omega <- as.numeric(Omega)
+      if (length(Omega) == 1L) Omega <- rep(Omega, q)
+      if (length(Omega) != q) {
+        stop("Patterned LTZ needs `prior$Omega` as a scalar, one variance per excluded instrument, ",
+             "or a ", q, " x ", q, " matrix.")
+      }
+      Omega <- diag(Omega, nrow = q)
     }
-    if (!is.matrix(Omega) || any(dim(Omega) != c(1, 1)) || !is.finite(Omega[1, 1]) || Omega[1, 1] < 0) {
-      stop("Patterned LTZ currently requires a 1 x 1 non-negative prior covariance for the violation pattern.")
+    if (any(dim(Omega) != c(q, q)) || any(!is.finite(Omega)) ||
+        min(eigen((Omega + t(Omega)) / 2, symmetric = TRUE, only.values = TRUE)$values) < -1e-12) {
+      stop("Patterned LTZ needs `prior$Omega` to be a positive semidefinite ", q, " x ", q, " matrix.")
     }
-    return(list(mu = mu, Omega = Omega))
+    dimnames(Omega) <- list(instruments, instruments)
+    return(list(mu = stats::setNames(mu, instruments), Omega = Omega))
   }
 
   if (is.null(delta)) {
-    stop("Patterned LTZ requires either `delta` or a scalar `prior`.")
+    stop("Patterned LTZ requires either `delta` or a `prior`.")
   }
   delta <- as.numeric(delta)
-  if (length(delta) != 1 || !is.finite(delta) || delta < 0) {
-    stop("`delta` must be a non-negative finite scalar for patterned LTZ.")
+  if (length(delta) == 1L) delta <- rep(delta, q)
+  if (length(delta) != q || any(!is.finite(delta)) || any(delta < 0)) {
+    stop("`delta` must be a non-negative finite scalar, or one value per excluded instrument, ",
+         "for patterned LTZ.")
   }
-  list(mu = 0, Omega = matrix(delta^2, 1, 1))
+  list(mu = stats::setNames(rep(0, q), instruments),
+       Omega = matrix(diag(delta^2, nrow = q), q, q, dimnames = list(instruments, instruments)))
 }
 
 # LTZ prior on the direct effects of the excluded instruments ------------------
@@ -694,7 +720,9 @@ spliv_eval_pattern <- function(pattern, data) {
                                        residualized_instrument_sd,
                                        scale_instrument,
                                        W = NULL,
-                                       fe_present = FALSE) {
+                                       fe_present = FALSE,
+                                       method = c("uci", "ltz")) {
+  method <- match.arg(method)
   if (!inherits(violation_pattern, "spliv_pattern")) {
     stop("`violation_pattern` must inherit from class `spliv_pattern`.")
   }
@@ -706,28 +734,50 @@ spliv_eval_pattern <- function(pattern, data) {
     sample_idx = sample_idx
   )
 
-  # The pattern scales the instrument's identifying variation: the instrument
+  # The pattern scales each instrument's identifying variation: the instrument
   # residualized on fixed effects and controls. This makes the direct effect
   # invariant to the instrument's location and to how controls enter, and
-  # matches the residualization behind `residualized_instrument_sd`.
-  z_resid <- .bpe_residualize_vector(
-    Z[, targets$z_name, drop = TRUE],
-    W_sub = W,
-    fe_present = fe_present
-  )
-  z_scaled <- .spliv_pattern_scale_vector(
-    z_vec = z_resid,
-    z_name = targets$z_name,
-    residualized_instrument_sd = residualized_instrument_sd,
-    scale_instrument = scale_instrument
-  )
+  # matches the residualization behind `residualized_instrument_sd`. With
+  # several excluded instruments, each gets its own patterned direct effect,
+  # and so its own column of the direct-effect regressor.
+  z_names <- targets$z_names
+  q <- length(z_names)
+  z_resid <- vapply(z_names, function(z) {
+    .bpe_residualize_vector(Z[, z, drop = TRUE], W_sub = W, fe_present = fe_present)
+  }, numeric(nrow(Z)))
+  z_resid <- matrix(z_resid, nrow = nrow(Z), dimnames = list(NULL, z_names))
+  z_scaled <- vapply(z_names, function(z) {
+    .spliv_pattern_scale_vector(
+      z_vec = z_resid[, z],
+      z_name = z,
+      residualized_instrument_sd = residualized_instrument_sd,
+      scale_instrument = scale_instrument
+    )$values
+  }, numeric(nrow(Z)))
+  z_scaled <- matrix(z_scaled, nrow = nrow(Z), dimnames = list(NULL, z_names))
 
-  # Effective weight: the instrument-variation-weighted mean of the pattern.
-  # With one instrument, a patterned direct effect of delta moves the treatment
-  # estimate as much as a uniform direct effect of w * delta.
+  # Effective weight: how much the pattern moves the treatment estimate relative
+  # to a uniform direct effect of the same delta. A direct effect theta_k on
+  # instrument k moves the estimate by theta_k * A_k(d), with
+  # A_k(d) = sum(xhat * d * z_k) / sum(xhat^2). UCI bounds every theta_k by delta,
+  # so the largest shift is delta * sum |A_k(d)|; LTZ gives every theta_k the
+  # prior SD delta, so the shift has SD delta * sqrt(sum A_k(d)^2). With one
+  # instrument both reduce to sum(z^2 * d) / sum(z^2).
   d <- as.numeric(pattern_eval$values)
-  z2 <- as.numeric(z_resid)^2
-  effective_weight <- sum(z2 * d) / sum(z2)
+  if (q == 1L) {
+    z2 <- z_resid[, 1]^2
+    effective_weight <- sum(z2 * d) / sum(z2)
+    weight_by_instrument <- stats::setNames(effective_weight, z_names)
+  } else {
+    x_resid <- .bpe_residualize_vector(X[, targets$x_name, drop = TRUE], W_sub = W, fe_present = fe_present)
+    pi_hat <- tryCatch(qr.coef(qr(z_scaled), x_resid), error = function(e) rep(NA_real_, q))
+    x_hat <- as.numeric(z_scaled %*% ifelse(is.na(pi_hat), 0, pi_hat))
+    shift_d <- colSums(x_hat * d * z_scaled)
+    shift_1 <- colSums(x_hat * z_scaled)
+    size <- if (identical(method, "ltz")) function(a) sqrt(sum(a^2)) else function(a) sum(abs(a))
+    effective_weight <- if (size(shift_1) > 0) size(shift_d) / size(shift_1) else NA_real_
+    weight_by_instrument <- stats::setNames(ifelse(shift_1 == 0, NA_real_, shift_d / shift_1), z_names)
+  }
   effective_scale <- 1
   if (identical(violation_pattern$normalize, "effective")) {
     if (!is.finite(effective_weight) || abs(effective_weight) < sqrt(.Machine$double.eps)) {
@@ -739,6 +789,7 @@ spliv_eval_pattern <- function(pattern, data) {
     effective_scale <- effective_weight
     d <- d / effective_scale
     effective_weight <- 1
+    weight_by_instrument <- weight_by_instrument / effective_scale
     pattern_eval$values <- d
     pattern_eval$normalized_summary <- .spliv_pattern_summary(d)
   }
@@ -756,12 +807,9 @@ spliv_eval_pattern <- function(pattern, data) {
     )
   }
 
-  direct_effect <- d * as.numeric(z_scaled$values)
-  direct_effect_mat <- matrix(
-    direct_effect,
-    ncol = 1,
-    dimnames = list(NULL, paste0("theta_", targets$z_name, "_pattern"))
-  )
+  direct_effect_mat <- d * z_scaled
+  colnames(direct_effect_mat) <- paste0("theta_", z_names, "_pattern")
+  direct_effect <- as.numeric(direct_effect_mat)
 
   info <- list(
     name = violation_pattern$name,
@@ -776,6 +824,7 @@ spliv_eval_pattern <- function(pattern, data) {
     raw_pattern_summary = pattern_eval$raw_summary,
     normalized_pattern_summary = pattern_eval$normalized_summary,
     effective_weight = effective_weight,
+    effective_weight_by_instrument = weight_by_instrument,
     effective_scale = effective_scale,
     direct_effect_regressor_summary = .spliv_pattern_summary(direct_effect),
     delta_theta_interpretation = if (identical(scale_instrument, "residual_sd")) {
@@ -790,7 +839,7 @@ spliv_eval_pattern <- function(pattern, data) {
       )
     },
     residual_sd_scaling_used = identical(scale_instrument, "residual_sd"),
-    instrument = targets$z_name,
+    instrument = z_names,
     endogenous_treatment = targets$x_name,
     warnings = pattern_eval$warnings
   )
@@ -799,7 +848,7 @@ spliv_eval_pattern <- function(pattern, data) {
     direct_effect = direct_effect_mat,
     direct_effect_names = colnames(direct_effect_mat),
     info = info,
-    instrument = targets$z_name,
+    instrument = z_names,
     endogenous_treatment = targets$x_name,
     warnings = pattern_eval$warnings
   )
@@ -992,7 +1041,8 @@ spliv_eval_pattern <- function(pattern, data) {
       residualized_instrument_sd = residualized_instrument_sd,
       scale_instrument = scale_instrument,
       W = W,
-      fe_present = !is.null(fe)
+      fe_present = !is.null(fe),
+      method = path_method %||% "uci"
     )
     violation_pattern_info <- violation_pattern_state$info
     warn_msgs <- c(warn_msgs, violation_pattern_state$warnings %||% character(0))
@@ -1170,7 +1220,8 @@ spliv_eval_pattern <- function(pattern, data) {
 #'   `scale_instrument = "none"`. A scalar `mu` applies to every excluded
 #'   instrument; `Omega` may be a scalar, a vector of variances or a square
 #'   matrix with one row per excluded instrument. With `violation_pattern`, the
-#'   prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
+#'   prior is over the pattern coefficients, one per excluded instrument, in the
+#'   same layout. Before spliv 0.3.2 an
 #'   explicit prior covered every column of Z in raw units; that layout now
 #'   gives an error that explains the change.
 #' @param delta Optional non-negative sensitivity magnitude. With
@@ -1184,8 +1235,12 @@ spliv_eval_pattern <- function(pattern, data) {
 #'   is the standard deviation of a zero-mean normal prior on each.
 #' @param violation_pattern Optional `spliv_pattern()` object describing how the
 #'   direct effect of the instrument may vary across observations. If omitted,
-#'   LTZ/UCI use the uniform direct-effect behavior. With `bpe_design`, the
-#'   pattern shapes the transport violation outside the subset.
+#'   LTZ/UCI use the uniform direct-effect behavior. With several excluded
+#'   instruments, each gets a direct effect with the same pattern and its own
+#'   coefficient: `delta` bounds each coefficient (UCI) or is the prior SD of
+#'   each (LTZ), as in uniform sensitivity, and `grid$inst` cannot be used.
+#'   With `bpe_design`, the pattern shapes the transport violation outside the
+#'   subset.
 #' @param bpe_design A pre-specified `bpe_design()` object. Supplying it turns
 #'   the model into the joint BPE model: the subset interaction
 #'   `instrument x 1[outside subset]` becomes the excluded instrument and the
@@ -1495,7 +1550,10 @@ spliv <- function(formula,
 
   if (method_core == "ltz") {
     if (!is.null(violation_pattern_state)) {
-      theta_prior <- .coerce_pattern_ltz_prior(prior = prior, delta = delta)
+      theta_prior <- .coerce_pattern_ltz_prior(
+        prior = prior, delta = delta,
+        instruments = violation_pattern_state$instrument %||% colnames(violation_pattern_state$direct_effect)
+      )
       ltz <- .sp_ltz_mats(
         y = y,
         X = X,
@@ -1649,15 +1707,32 @@ spliv <- function(formula,
   }
 
   if (!is.null(violation_pattern_state)) {
+    # One patterned direct effect per excluded instrument (one for BPE
+    # transport); bounds are scalars or one value per instrument, and the box
+    # spans every combination, as for uniform UCI.
+    p_theta <- ncol(as.matrix(violation_pattern_state$direct_effect))
+    theta_inst <- violation_pattern_state$instrument
+    if (!is.null(grid$inst)) {
+      named <- if (is.character(grid$inst)) grid$inst else colnames(Z)[as.integer(grid$inst)]
+      if (!setequal(named, theta_inst)) {
+        stop(
+          "A `violation_pattern` relaxes every excluded instrument (",
+          paste(sprintf("`%s`", theta_inst), collapse = ", "), "); `grid$inst` cannot select ",
+          "some of them. Drop `grid$inst`, or set the bound of an instrument to zero with ",
+          "`grid = list(gmin = ..., gmax = ...)`."
+        )
+      }
+    }
     theta_delta <- delta %||% grid$delta %||% NULL
-    steps <- .validate_steps(grid$steps %||% grid$grid %||% 21, 1L)
+    steps <- .validate_steps(grid$steps %||% grid$grid %||% 21, p_theta)
 
     if (!is.null(theta_delta) && (is.null(grid$gmin) || is.null(grid$gmax))) {
       theta_delta <- as.numeric(theta_delta)
-      if (length(theta_delta) != 1 || !is.finite(theta_delta) || theta_delta < 0) {
+      if (!length(theta_delta) %in% c(1L, p_theta) || any(!is.finite(theta_delta)) || any(theta_delta < 0)) {
         stop(
-          "`delta` must be a non-negative finite scalar for patterned UCI (including BPE transport); ",
-          "use `grid = list(gmin = ..., gmax = ...)` for an asymmetric range."
+          "`delta` must be a non-negative finite scalar, or one value per excluded instrument, for ",
+          "patterned UCI (including BPE transport); use `grid = list(gmin = ..., gmax = ...)` for an ",
+          "asymmetric range."
         )
       }
       gmin <- grid$gmin %||% -theta_delta
@@ -1666,16 +1741,25 @@ spliv <- function(formula,
       gmin <- grid$gmin %||% -1
       gmax <- grid$gmax %||% 1
     }
-    if (length(gmin) != 1 || length(gmax) != 1 || !is.finite(gmin) || !is.finite(gmax)) {
-      stop("Patterned UCI currently requires scalar theta bounds.")
+    gmin <- as.numeric(gmin)
+    gmax <- as.numeric(gmax)
+    if (!length(gmin) %in% c(1L, p_theta) || !length(gmax) %in% c(1L, p_theta) ||
+        any(!is.finite(c(gmin, gmax)))) {
+      stop("Patterned UCI needs finite theta bounds: scalars or one value per excluded instrument (",
+           paste(sprintf("`%s`", theta_inst), collapse = ", "), ").")
+    }
+    gmin <- rep_len(gmin, p_theta)
+    gmax <- rep_len(gmax, p_theta)
+    if (any(gmin > gmax)) {
+      stop("UCI bounds must satisfy `grid$gmin <= grid$gmax`.")
     }
 
-    gamma_grid <- .make_gamma_grid(gmin = as.numeric(gmin), gmax = as.numeric(gmax), steps = as.integer(steps))
+    gamma_grid <- .make_gamma_grid(gmin = gmin, gmax = gmax, steps = steps)
     uci <- .sp_uci_mats(
       y = y,
       X = X,
       Z = Z,
-      inst_idx = 1L,
+      inst_idx = seq_len(p_theta),
       gamma_grid = gamma_grid,
       level = .validate_level(grid$level),
       vcov = vcov,
@@ -1707,11 +1791,11 @@ spliv <- function(formula,
       grid = c(
         grid,
         list(
-          inst = violation_pattern_state$instrument,
+          inst = theta_inst,
           delta = theta_delta,
-          gmin = as.numeric(gmin),
-          gmax = as.numeric(gmax),
-          steps = as.integer(steps),
+          gmin = gmin,
+          gmax = gmax,
+          steps = steps,
           parameter = "theta"
         )
       ),
@@ -1863,6 +1947,11 @@ print.spliv_fit <- function(x, ...) {
     w <- x$violation_pattern$effective_weight
     if (!is.null(w) && is.finite(w)) {
       cat("  effective weight relative to a uniform direct effect:", format(signif(w, 3)), "\n")
+    }
+    wk <- x$violation_pattern$effective_weight_by_instrument
+    if (length(wk) > 1L) {
+      cat("  effective weight by instrument:",
+          paste(sprintf("%s %s", names(wk), format(signif(wk, 3))), collapse = ", "), "\n")
     }
   }
   if (length(x$errors) > 0) {

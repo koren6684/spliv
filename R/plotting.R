@@ -624,9 +624,11 @@ sp_sensitivity_ltz_uniform01_as_normal <- function(formula, data = NULL,
   Omega1 <- NULL
 
   if (!is.null(state)) {
+    # One patterned direct effect per excluded instrument, each bounded by
+    # delta (UCI) or with prior SD delta (LTZ)
     G <- as.matrix(state$direct_effect)
-    g1 <- 1
-    Omega1 <- matrix(1, 1, 1)
+    g1 <- rep(1, ncol(G))
+    Omega1 <- diag(1, ncol(G))
     terms <- prepared$uci_terms
   } else if (identical(method, "uci")) {
     de <- .uci_direct_effect(prepared, dots$grid %||% list())

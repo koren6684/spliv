@@ -64,9 +64,9 @@ patterned_uci$violation_pattern$effective_weight
 ```
 
 The effective weight says how much the pattern moves the estimate relative to a
-uniform direct effect of the same `delta`. With one instrument, a pattern with
-effective weight `w` moves the estimate as much as a uniform direct effect of
-`w * delta`; the intervals differ because the standard errors do.
+uniform direct effect of the same `delta`. A pattern with effective weight `w`
+moves the estimate as much as a uniform direct effect of `w * delta`; the
+intervals differ because the standard errors do.
 Under the default `normalize = "mean_abs"`, `delta` is the average direct
 effect; under `normalize = "max_abs"`, it is the direct effect where the pattern
 peaks; `normalize = "effective"` sets `w = 1`, so patterns can be compared at

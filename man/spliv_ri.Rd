@@ -82,8 +82,12 @@ a \code{violation_pattern}). Default \code{0}, the exclusion restriction.}
 
 \item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
 direct effect of the instrument may vary across observations. If omitted,
-LTZ/UCI use the uniform direct-effect behavior. With \code{bpe_design}, the
-pattern shapes the transport violation outside the subset.}
+LTZ/UCI use the uniform direct-effect behavior. With several excluded
+instruments, each gets a direct effect with the same pattern and its own
+coefficient: \code{delta} bounds each coefficient (UCI) or is the prior SD of
+each (LTZ), as in uniform sensitivity, and \code{grid$inst} cannot be used.
+With \code{bpe_design}, the pattern shapes the transport violation outside the
+subset.}
 
 \item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
 
