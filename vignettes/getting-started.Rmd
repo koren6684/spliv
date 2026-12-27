@@ -87,6 +87,20 @@ plot(path)
 To report the tipping point as a share of the variation in the outcome, divide it
 by `attr(path, "residual_outcome_sd")`.
 
+## Weak instruments
+
+The intervals above assume a strong first stage. `method = "ar"` allows for the
+same direct effects, but is based on the test of Anderson and Rubin (1949), which
+does not. The p-value is the largest one across the direct effects.
+
+```{r weak}
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+      method = "ar", delta = 0.1, violation_pattern = north)
+```
+
+`spliv_sensitivity_path()` accepts the same method, and `spliv_tipping_point()`
+then gives the direct effect at which the test no longer rejects.
+
 ## Spillovers
 
 The instrument may also affect the outcome in other places. A spillover averages
@@ -139,6 +153,10 @@ spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ distri
 ```
 
 ## References
+
+Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a single
+equation in a complete system of stochastic equations. *Annals of Mathematical
+Statistics*, 20(1), 46--63.
 
 Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
 *Review of Economics and Statistics*, 94(1), 260--272.

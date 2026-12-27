@@ -4,7 +4,7 @@
 #' exact value at which it first includes zero.
 #'
 #' @inheritParams spliv
-#' @param method `"uci"` or `"ltz"`.
+#' @param method `"uci"`, `"ltz"`, or `"ar"`.
 #' @param delta_grid Values of `delta`.
 #'
 #' @return A data frame of class `spliv_sensitivity_path` with one row per
@@ -23,7 +23,7 @@
 #' spliv_tipping_point(path)
 #' plot(path)
 spliv_sensitivity_path <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL,
-                                   method = c("uci", "ltz"), delta_grid = seq(0, 0.2, by = 0.01),
+                                   method = c("uci", "ltz", "ar"), delta_grid = seq(0, 0.2, by = 0.01),
                                    violation_pattern = NULL, bpe_design = NULL,
                                    scale_instrument = c("residual_sd", "none"), level = 0.95) {
   method <- match.arg(method)
@@ -32,19 +32,26 @@ spliv_sensitivity_path <- function(formula, data, fe = NULL, vcov = "iid", clust
   check_delta_grid(delta_grid)
 
   design <- iv_design(formula, data, fe, vcov, cluster, bpe_design)
-  warn_if_weak(design)
+  if (method != "ar") {
+    warn_if_weak(design)
+  }
   effect <- direct_effect(design, violation_pattern, data, method, scale_instrument)
   terms <- sensitivity_terms(design, effect$G)
   instruments <- colnames(design$channel)
+  test <- if (method == "ar") ar_terms(design, effect$G)
   rows <- lapply(terms, function(term) {
     fits <- lapply(delta_grid, function(delta) {
-      if (method == "uci") uci_row(term, uci_bounds(delta, instruments), level) else
-        ltz_row(term, ltz_prior(NULL, delta, instruments), level)
+      switch(method,
+        uci = uci_row(term, uci_bounds(delta, instruments), level),
+        ltz = ltz_row(term, ltz_prior(NULL, delta, instruments), level),
+        ar = ar_row(term, ar_set(test, c(-delta, delta), level))
+      )
     })
     data.frame(delta = delta_grid, do.call(rbind, fits), effective_weight = effect$weight)
   })
 
-  tipping <- vapply(terms, tipping_point, 0, method = method, level = level)
+  tipping <- if (method == "ar") ar_tipping_point(test, level) else
+    vapply(terms, tipping_point, 0, method = method, level = level)
   structure(
     do.call(rbind, rows),
     class = c("spliv_sensitivity_path", "data.frame"),
@@ -59,7 +66,7 @@ spliv_sensitivity_path <- function(formula, data, fe = NULL, vcov = "iid", clust
 #'
 #' @return For each treatment, the smallest `delta` at which the interval
 #'   includes zero. It is solved for exactly and does not depend on the grid of
-#'   the path. The value is 0 if the 2SLS interval already includes zero, and
+#'   the path. The value is 0 if the interval already includes zero, and
 #'   `Inf` if the direct effect does not move the estimate.
 #' @export
 spliv_tipping_point <- function(path) {
@@ -79,9 +86,11 @@ plot.spliv_sensitivity_path <- function(x, term = x$term[1], xlab = expression(d
                                         ylab = paste("Effect of", term), ...) {
   path <- x[x$term == term, ]
   path <- path[order(path$delta), ]
-  graphics::plot(range(path$delta), range(0, path$conf.low, path$conf.high), type = "n",
-                 xlab = xlab, ylab = ylab, ...)
-  graphics::polygon(c(path$delta, rev(path$delta)), c(path$conf.low, rev(path$conf.high)),
+  graphics::plot(range(path$delta), range(0, path$estimate, path$conf.low, path$conf.high, finite = TRUE),
+                 type = "n", xlab = xlab, ylab = ylab, ...)
+  edge <- graphics::par("usr")[3:4]                       # infinite intervals end at the frame
+  graphics::polygon(c(path$delta, rev(path$delta)),
+                    pmin(pmax(c(path$conf.low, rev(path$conf.high)), edge[1]), edge[2]),
                     border = NA, col = "grey85")
   graphics::lines(path$delta, path$estimate)
   graphics::abline(h = 0, lty = 2)

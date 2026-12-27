@@ -9,8 +9,11 @@ same as in 0.3.2, with the exceptions listed below.
   nearby places, by distance or through a matrix of exposures.
 - Patterns work with several excluded instruments. Each instrument has a direct
   effect of its own size with the same pattern.
-- `spliv()` reports the 2SLS estimate next to every interval, and an
-  Anderson-Rubin confidence set for models with one treatment and one instrument.
+- `method = "ar"` in `spliv()` and `spliv_sensitivity_path()`: Anderson-Rubin
+  tests, confidence sets and tipping points that allow for a direct effect and
+  remain valid when the instrument is weak.
+- `spliv_conley(lag = Inf)` allows for any correlation over time within a unit.
+- `spliv()` reports the 2SLS estimate next to every interval.
 - `level` is now an argument, and `delta` accepts a matrix with a lower and an
   upper bound for each instrument. These replace `grid`.
 

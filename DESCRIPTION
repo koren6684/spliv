@@ -9,8 +9,9 @@ Description: Sensitivity analysis for instrumental-variables designs in which th
     nearby places. The package calculates how far such a violation shifts the
     estimate and how large it must be to overturn the result, following Conley,
     Hansen, and Rossi (2012) <doi:10.1162/REST_a_00139>. It supports fixed effects,
-    clustered and Conley standard errors, randomization inference, and estimation
-    of the direct effect from a subset of the data.
+    clustered and Conley standard errors, Anderson-Rubin tests for weak instruments,
+    randomization inference, and estimation of the direct effect from a subset of
+    the data.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.1)

@@ -52,3 +52,13 @@ test_that("randomization inference finds the effect and respects its options", {
   expect_error(spliv_ri(model, d, unit = ~ unit, time = ~ year, strata = ~ region), "constant")
   expect_output(print(one), "p-value for an effect of 0")
 })
+
+test_that("an infinite lag equals clustering by unit", {
+  d <- make_panel()
+  alone <- spliv_conley(~ lat, ~ lon, cutoff = 1e-6, unit = ~ unit, time = ~ year, lag = Inf)
+  a <- spliv(y ~ x | z, d, fe = ~ unit + year, vcov = alone)$estimates$std.error
+  b <- spliv(y ~ x | z, d, fe = ~ unit + year, vcov = "cluster", cluster = ~ unit)$estimates$std.error
+  units <- length(unique(d$unit))
+  df <- nrow(d) - 1 - length(unique(d$year))                   # unit effects are nested in the clusters
+  expect_equal(a * sqrt(units / (units - 1) * (nrow(d) - 1) / df), b, tolerance = 1e-8)
+})

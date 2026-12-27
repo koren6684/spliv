@@ -1,4 +1,4 @@
-cff-version: 0.4.0
+cff-version: 1.2.0
 title: "spliv: Patterned Sensitivity Analysis for IV with Fixed Effects"
 message: "If you use spliv, please cite the software and the associated working paper when available."
 type: software

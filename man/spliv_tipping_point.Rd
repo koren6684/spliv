@@ -12,7 +12,7 @@ spliv_tipping_point(path)
 \value{
 For each treatment, the smallest \code{delta} at which the interval
 includes zero. It is solved for exactly and does not depend on the grid of
-the path. The value is 0 if the 2SLS interval already includes zero, and
+the path. The value is 0 if the interval already includes zero, and
 \code{Inf} if the direct effect does not move the estimate.
 }
 \description{

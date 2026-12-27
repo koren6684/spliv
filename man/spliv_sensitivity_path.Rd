@@ -11,7 +11,7 @@ spliv_sensitivity_path(
   fe = NULL,
   vcov = "iid",
   cluster = NULL,
-  method = c("uci", "ltz"),
+  method = c("uci", "ltz", "ar"),
   delta_grid = seq(0, 0.2, by = 0.01),
   violation_pattern = NULL,
   bpe_design = NULL,
@@ -42,7 +42,7 @@ instrument, and \code{w} the controls, which belong on both sides.}
 \item{cluster}{For \code{vcov = "cluster"}, a one-sided formula such as \code{~ unit}
 or a vector with one value per row.}
 
-\item{method}{\code{"uci"} or \code{"ltz"}.}
+\item{method}{\code{"uci"}, \code{"ltz"}, or \code{"ar"}.}
 
 \item{delta_grid}{Values of \code{delta}.}
 

@@ -1,22 +1,40 @@
 # spliv
 
+<!-- badges: start -->
+[![CRAN status](https://www.r-pkg.org/badges/version/spliv)](https://CRAN.R-project.org/package=spliv)
 [![R-CMD-check](https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml)
+<!-- badges: end -->
+
+Sensitivity analysis for instrumental variables in panels of places and periods.
+
+## Overview
 
 Instrumental-variables estimates assume that the instrument affects the outcome
 only through the treatment. `spliv` shows how a result changes when the
-instrument is also allowed to have a direct effect on the outcome, and how large
-this effect must be to overturn the result. The direct effect can be the same
-for all observations, larger in some places or periods than in others, or come
-from nearby places.
+instrument may also affect the outcome directly, and how large this direct effect
+must be to overturn the result. The direct effect can be
+
+- the same for all observations, as in Conley, Hansen, and Rossi (2012),
+- larger in some places or periods than in others, or
+- the result of a spillover from nearby places.
+
+The *effective weight* compares these cases. It states how far a violation in a
+given location shifts the estimate, relative to a violation of the same average
+size that is spread evenly. It does not depend on the outcome, so it can be
+calculated at the beginning of a study.
 
 ## Installation
 
 ```r
-install.packages("spliv")                    # CRAN
-remotes::install_github("koren6684/spliv")   # development version
+# From CRAN
+install.packages("spliv")
+
+# Development version
+# install.packages("remotes")
+remotes::install_github("koren6684/spliv")
 ```
 
-## Example
+## Usage
 
 The data are simulated: 100 districts over 10 years, where rainfall (`z`) is an
 instrument for income (`x`) and varies more in the north.
@@ -42,42 +60,72 @@ path <- function(pattern = NULL) {
                          vcov = "cluster", cluster = ~ district,
                          violation_pattern = pattern)
 }
-everywhere <- path()
-north <- path(spliv_pattern("North", ~ north))
+north <- spliv_pattern("North", ~ north)
 
-spliv_tipping_point(everywhere)
+spliv_tipping_point(path())
 #>         x 
 #> 0.5315394 
-spliv_tipping_point(north)
+
+spliv_tipping_point(path(north))
 #>         x 
 #> 0.2337089 
-north$effective_weight[1]
-#> [1] 2.122645
 ```
 
-`delta` is the average direct effect of a one-standard-deviation change in the
-instrument. The *effective weight* says how far a violation that follows the
-pattern shifts the estimate, compared with a violation of the same average size
-that is spread evenly. A violation in the north has a weight of 2.1, and hence
-overturns the result at a smaller average size. The weight does not depend on the
-outcome, so it can be calculated at the beginning of a study.
+A violation in the north has an effective weight of 2.1 and overturns the result
+at a smaller average size. `delta` is this average size: the direct effect of a
+one-standard-deviation change in the instrument.
+
+`method = "ar"` allows for the same direct effects, but uses the Anderson-Rubin
+test, which remains valid when the instrument is weak.
+
+```r
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+      method = "ar", delta = 0.1, violation_pattern = north)
+#> 2SLS with Anderson-Rubin intervals (1000 observations, clustered standard errors)
+#>   Direct effect: 0.1 per standard deviation of the instrument
+#>   Pattern: North, effective weight 2.123
+#>   First-stage F: 709.5
+#>
+#>  term estimate std.error conf.low conf.high
+#>     x   0.5069      0.04   0.2439    0.7382
+#>
+#>   Anderson-Rubin p-value for no effect: 2.151e-09
+```
+
+See `vignette("getting-started", package = "spliv")` for spillovers, Conley
+standard errors, randomization inference, and estimates of the direct effect.
 
 ## Functions
 
-| | |
+| Function | Purpose |
 |---|---|
-| `spliv()` | 2SLS estimates and intervals that allow for a direct effect |
+| `spliv()` | Estimates and intervals that allow for a direct effect |
 | `spliv_pattern()` | Direct effects that differ between places or periods |
 | `spliv_spillover()` | Direct effects that come from nearby places |
-| `spliv_sensitivity_path()`, `spliv_tipping_point()` | Results for a range of direct effects, and the one that overturns the result |
-| `spliv_sensitivity_surface()` | The same for two features of the direct effect at once |
+| `spliv_sensitivity_path()` | Intervals for a range of direct effects |
+| `spliv_tipping_point()` | The direct effect that overturns the result |
+| `spliv_sensitivity_surface()` | Results for two features of the direct effect at once |
 | `spliv_conley()` | Standard errors that allow for spatial and serial correlation |
 | `spliv_ri()` | Randomization inference that shuffles the instrument |
 | `bpe_design()` | Estimates of the direct effect from a subset of the data |
 
-See `vignette("getting-started", package = "spliv")` for more.
+## Getting help
+
+Please report problems at <https://github.com/koren6684/spliv/issues>. To cite the
+package, see `citation("spliv")`.
 
 ## References
 
+Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a single
+equation in a complete system of stochastic equations. *Annals of Mathematical
+Statistics*, 20(1), 46-63.
+
 Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
 *Review of Economics and Statistics*, 94(1), 260-272.
+
+van Kippersluis, H., and Rietveld, C. A. (2018). Beyond plausibly exogenous. *The
+Econometrics Journal*, 21(3), 316-331.
+
+## License
+
+GPL-3

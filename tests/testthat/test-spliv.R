@@ -58,16 +58,6 @@ test_that("rows with missing values are dropped as in fixest", {
   expect_equal(fit$estimates$std.error, fixest::se(truth)[["fit_x"]], tolerance = 1e-8)
 })
 
-test_that("the Anderson-Rubin set inverts the test of the reduced form", {
-  d <- make_panel()
-  ar <- spliv(model, d, fe = ~ unit + year, vcov = "hc1")$anderson_rubin
-  statistic <- function(beta) fixest::tstat(fixest::feols(I(y - beta * x) ~ z + w | unit + year, d, vcov = "hetero", notes = FALSE))[["z"]]
-  expect_equal(abs(c(statistic(ar$lower), statistic(ar$upper))), rep(qnorm(0.975), 2), tolerance = 1e-6)
-  weak <- transform(d, x = x - 0.6 * z)
-  ar <- suppressWarnings(spliv(model, weak, fe = ~ unit + year))$anderson_rubin
-  expect_true(any(is.infinite(unlist(ar))))
-})
-
 test_that("problems with the model are reported", {
   d <- make_panel()
   d$copy <- 2 * d$w

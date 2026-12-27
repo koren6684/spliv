@@ -13,7 +13,9 @@
 #'   `"uniform"` gives every pair within the cutoff the same weight.
 #' @param unit,time The unit and period, as column names or one-sided formulas.
 #'   Without `time`, the data are treated as one cross section.
-#' @param lag Number of periods over which the errors of a unit are correlated.
+#' @param lag Number of periods over which the errors of a unit are correlated,
+#'   with weights that fall linearly. `Inf` gives all periods of a unit the same
+#'   weight, as when errors are clustered by unit.
 #' @param distance `"haversine"` or `"euclidean"`.
 #'
 #' @return An object of class `spliv_conley`.
@@ -151,7 +153,7 @@ serial_pairs <- function(unit, time, lag) {
   if (anyDuplicated(key)) {
     stop("`lag` needs one observation per unit and period.")
   }
-  do.call(rbind, lapply(seq_len(lag), function(l) {
+  do.call(rbind, lapply(seq_len(min(lag, max(period) - 1)), function(l) {
     later <- match(paste(unit, period + l), key)
     data.frame(i = which(!is.na(later)), j = later[!is.na(later)],
                weight = rep(1 - l / (lag + 1), sum(!is.na(later))))

@@ -28,7 +28,9 @@ in the units of the coordinates if \code{distance = "euclidean"}.}
 \item{unit, time}{The unit and period, as column names or one-sided formulas.
 Without \code{time}, the data are treated as one cross section.}
 
-\item{lag}{Number of periods over which the errors of a unit are correlated.}
+\item{lag}{Number of periods over which the errors of a unit are correlated,
+with weights that fall linearly. \code{Inf} gives all periods of a unit the same
+weight, as when errors are clustered by unit.}
 
 \item{distance}{\code{"haversine"} or \code{"euclidean"}.}
 }

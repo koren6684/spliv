@@ -4,19 +4,21 @@
 #' is allowed to have a direct effect on the outcome. The direct effect can be
 #' the same everywhere, or follow a pattern across places and periods.
 #'
-#' Three methods are available. The union of confidence intervals (`"uci"`)
+#' Four methods are available. The union of confidence intervals (`"uci"`)
 #' reports the widest interval across all direct effects between `-delta` and
 #' `delta`. Local-to-zero inference (`"ltz"`) gives the direct effect a normal
 #' prior with mean zero and standard deviation `delta`, or the prior in `prior`
-#' (both from Conley, Hansen, and Rossi 2012). `"bpe"` estimates the direct
-#' effect from a subset of the data; see [bpe_design()].
+#' (both from Conley, Hansen, and Rossi 2012). `"ar"` allows for the same direct
+#' effects as `"uci"`, but is based on the test of Anderson and Rubin (1949),
+#' which does not need a strong first stage. `"bpe"` estimates the direct effect
+#' from a subset of the data; see [bpe_design()].
 #'
 #' `delta` is the direct effect of a one-standard-deviation change in the
 #' instrument, net of controls and fixed effects, in units of the outcome. With
 #' `delta = 0`, the results are those of 2SLS.
 #'
 #' Several instruments each get their own direct effect. Patterns need a model
-#' with one treatment.
+#' with one treatment, and `"ar"` one with a single treatment and instrument.
 #'
 #' @param formula `y ~ x + w | z + w`, where `x` is the treatment, `z` the
 #'   instrument, and `w` the controls, which belong on both sides.
@@ -27,9 +29,9 @@
 #'   [spliv_conley()].
 #' @param cluster For `vcov = "cluster"`, a one-sided formula such as `~ unit`
 #'   or a vector with one value per row.
-#' @param method `"uci"`, `"ltz"`, or `"bpe"`.
+#' @param method `"uci"`, `"ltz"`, `"ar"`, or `"bpe"`.
 #' @param delta The size of the direct effect: one number, or one per
-#'   instrument. For `"uci"`, a matrix with one row per instrument and columns
+#'   instrument. For `"uci"` and `"ar"`, a matrix with one row per instrument and columns
 #'   for the lower and upper bound allows a range that is not symmetric.
 #' @param prior For `"ltz"`, a list with the prior mean `mu` and variance
 #'   `Omega` of the direct effects, instead of `delta`. Single numbers apply to
@@ -47,8 +49,10 @@
 #'     and the interval that allows for the direct effect. For `"ltz"`, the
 #'     estimate and standard error also account for the prior.}
 #'   \item{`first_stage`}{First-stage F statistics.}
-#'   \item{`anderson_rubin`}{With one treatment and one instrument, a confidence
-#'     set that does not need a strong first stage, for `delta = 0`.}
+#'   \item{`anderson_rubin`}{For `"ar"`, the `p_value` of the test of no effect,
+#'     which is the largest one across the direct effects, and the confidence
+#'     `set`. When the instrument is weak, the set can be infinite or consist of
+#'     two ranges, and the interval in `estimates` covers both.}
 #'   \item{`violation_pattern`}{The name and `effective_weight` of the pattern:
 #'     how far it shifts the estimate relative to a uniform direct effect of the
 #'     same average size.}
@@ -56,6 +60,10 @@
 #'     subset.}
 #' }
 #' @references
+#' Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a
+#' single equation in a complete system of stochastic equations. *Annals of
+#' Mathematical Statistics*, 20(1), 46--63.
+#'
 #' Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
 #' *Review of Economics and Statistics*, 94(1), 260--272.
 #' @export
@@ -70,8 +78,9 @@
 #'
 #' remote <- spliv_pattern("Remote units", ~ distance)
 #' spliv(y ~ x | z, d, fe = ~ unit + year, delta = 0.1, violation_pattern = remote)
+#' spliv(y ~ x | z, d, fe = ~ unit + year, method = "ar", delta = 0.1, violation_pattern = remote)
 spliv <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL,
-                  method = c("uci", "ltz", "bpe"), delta = 0, prior = NULL,
+                  method = c("uci", "ltz", "ar", "bpe"), delta = 0, prior = NULL,
                   violation_pattern = NULL, bpe_design = NULL,
                   scale_instrument = c("residual_sd", "none"), level = 0.95) {
   method <- match.arg(method)
@@ -80,18 +89,26 @@ spliv <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL,
   if (method == "bpe" && is.null(bpe_design)) {
     stop("`method = \"bpe\"` needs a `bpe_design`.")
   }
-  if (!is.null(prior) && (method == "uci" || !missing(delta))) {
+  if (!is.null(prior) && (method %in% c("uci", "ar") || !missing(delta))) {
     stop("`prior` is for `method = \"ltz\"`, instead of `delta`.")
   }
 
   design <- iv_design(formula, data, fe, vcov, cluster, bpe_design)
-  warn_if_weak(design)
+  if (method != "ar") {
+    warn_if_weak(design)
+  }
   effect <- direct_effect(design, violation_pattern, data, method, scale_instrument)
   terms <- sensitivity_terms(design, effect$G)
   instruments <- colnames(design$channel)
+  ar <- NULL
   estimates <- if (method == "uci") {
     bounds <- uci_bounds(delta, instruments)
     lapply(terms, uci_row, bounds = bounds, level = level)
+  } else if (method == "ar") {
+    test <- ar_terms(design, effect$G)
+    bounds <- uci_bounds(delta, instruments)
+    ar <- list(p_value = ar_p_value(test, bounds), set = ar_set(test, bounds, level))
+    list(ar_row(terms[[1L]], ar$set))
   } else {
     prior <- ltz_prior(prior, delta, instruments)
     lapply(terms, ltz_row, prior = prior, level = level)
@@ -102,7 +119,7 @@ spliv <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL,
       call = match.call(), method = method,
       estimates = do.call(rbind, estimates), delta = delta, prior = prior, level = level,
       vcov = design$errors$type, fe = fe, nobs = design$n, first_stage = design$first_stage,
-      anderson_rubin = if (ncol(design$X) == 1L && ncol(design$Z) == 1L) anderson_rubin(design, level),
+      anderson_rubin = ar,
       violation_pattern = if (!is.null(violation_pattern)) {
         list(name = violation_pattern$name, effective_weight = effect$weight,
              effective_weight_by_instrument = effect$by_instrument)
@@ -119,6 +136,12 @@ uci_row <- function(term, bounds, level) {
   interval <- uci_interval(term, bounds[, 1], bounds[, 2], level)
   data.frame(term = term$treatment, estimate = term$estimate, std.error = sqrt(term$Q[1, 1]),
              conf.low = interval[1], conf.high = interval[2])
+}
+
+# `ar` replaces the interval with the range of the Anderson-Rubin set
+ar_row <- function(term, set) {
+  data.frame(term = term$treatment, estimate = term$estimate, std.error = sqrt(term$Q[1, 1]),
+             conf.low = min(set$lower), conf.high = max(set$upper))
 }
 
 # `ltz` moves the estimate by the prior mean and adds the prior variance
@@ -176,14 +199,14 @@ warn_if_weak <- function(design) {
   weak <- design$first_stage[design$first_stage$F < 10, ]
   if (nrow(weak)) {
     warning("Weak first stage for ", paste0(weak$treatment, " (F = ", signif(weak$F, 3), ")", collapse = ", "),
-            ". The intervals assume a strong first stage; see `anderson_rubin` in the result.", call. = FALSE)
+            ". The intervals assume a strong first stage; `method = \"ar\"` does not.", call. = FALSE)
   }
 }
 
 #' @export
 print.spliv_fit <- function(x, digits = 4, ...) {
   errors <- c(iid = "iid", hc1 = "HC1", cluster = "clustered", conley = "Conley")[[x$vcov]]
-  cat("2SLS with ", toupper(x$method), " intervals (", x$nobs, " observations, ", errors, " standard errors)\n", sep = "")
+  cat("2SLS with ", if (x$method == "ar") "Anderson-Rubin" else toupper(x$method), " intervals (", x$nobs, " observations, ", errors, " standard errors)\n", sep = "")
   if (is.numeric(x$delta) && any(x$delta != 0)) {
     cat("  Direct effect: ", paste(signif(x$delta, digits), collapse = ", "), " per ",
         if (x$scale_instrument == "none") "unit" else "standard deviation", " of the instrument\n", sep = "")
@@ -198,5 +221,12 @@ print.spliv_fit <- function(x, digits = 4, ...) {
   }
   cat("  First-stage F: ", paste(signif(x$first_stage$F, digits), collapse = ", "), "\n\n", sep = "")
   print(x$estimates, digits = digits, row.names = FALSE)
+  if (!is.null(x$anderson_rubin)) {
+    set <- x$anderson_rubin$set
+    cat("\n  Anderson-Rubin p-value for no effect: ", signif(x$anderson_rubin$p_value, digits), "\n", sep = "")
+    if (nrow(set) > 1L) {
+      cat("  Confidence set: ", paste0("[", signif(set$lower, digits), ", ", signif(set$upper, digits), "]", collapse = " and "), "\n", sep = "")
+    }
+  }
   invisible(x)
 }

@@ -10,7 +10,7 @@ spliv(
   fe = NULL,
   vcov = "iid",
   cluster = NULL,
-  method = c("uci", "ltz", "bpe"),
+  method = c("uci", "ltz", "ar", "bpe"),
   delta = 0,
   prior = NULL,
   violation_pattern = NULL,
@@ -34,10 +34,10 @@ instrument, and \code{w} the controls, which belong on both sides.}
 \item{cluster}{For \code{vcov = "cluster"}, a one-sided formula such as \code{~ unit}
 or a vector with one value per row.}
 
-\item{method}{\code{"uci"}, \code{"ltz"}, or \code{"bpe"}.}
+\item{method}{\code{"uci"}, \code{"ltz"}, \code{"ar"}, or \code{"bpe"}.}
 
 \item{delta}{The size of the direct effect: one number, or one per
-instrument. For \code{"uci"}, a matrix with one row per instrument and columns
+instrument. For \code{"uci"} and \code{"ar"}, a matrix with one row per instrument and columns
 for the lower and upper bound allows a range that is not symmetric.}
 
 \item{prior}{For \code{"ltz"}, a list with the prior mean \code{mu} and variance
@@ -61,8 +61,10 @@ An object of class \code{spliv_fit}, a list that includes
 and the interval that allows for the direct effect. For \code{"ltz"}, the
 estimate and standard error also account for the prior.}
 \item{\code{first_stage}}{First-stage F statistics.}
-\item{\code{anderson_rubin}}{With one treatment and one instrument, a confidence
-set that does not need a strong first stage, for \code{delta = 0}.}
+\item{\code{anderson_rubin}}{For \code{"ar"}, the \code{p_value} of the test of no effect,
+which is the largest one across the direct effects, and the confidence
+\code{set}. When the instrument is weak, the set can be infinite or consist of
+two ranges, and the interval in \code{estimates} covers both.}
 \item{\code{violation_pattern}}{The name and \code{effective_weight} of the pattern:
 how far it shifts the estimate relative to a uniform direct effect of the
 same average size.}
@@ -76,19 +78,21 @@ is allowed to have a direct effect on the outcome. The direct effect can be
 the same everywhere, or follow a pattern across places and periods.
 }
 \details{
-Three methods are available. The union of confidence intervals (\code{"uci"})
+Four methods are available. The union of confidence intervals (\code{"uci"})
 reports the widest interval across all direct effects between \code{-delta} and
 \code{delta}. Local-to-zero inference (\code{"ltz"}) gives the direct effect a normal
 prior with mean zero and standard deviation \code{delta}, or the prior in \code{prior}
-(both from Conley, Hansen, and Rossi 2012). \code{"bpe"} estimates the direct
-effect from a subset of the data; see \code{\link[=bpe_design]{bpe_design()}}.
+(both from Conley, Hansen, and Rossi 2012). \code{"ar"} allows for the same direct
+effects as \code{"uci"}, but is based on the test of Anderson and Rubin (1949),
+which does not need a strong first stage. \code{"bpe"} estimates the direct effect
+from a subset of the data; see \code{\link[=bpe_design]{bpe_design()}}.
 
 \code{delta} is the direct effect of a one-standard-deviation change in the
 instrument, net of controls and fixed effects, in units of the outcome. With
 \code{delta = 0}, the results are those of 2SLS.
 
 Several instruments each get their own direct effect. Patterns need a model
-with one treatment.
+with one treatment, and \code{"ar"} one with a single treatment and instrument.
 }
 \examples{
 set.seed(1)
@@ -101,8 +105,13 @@ spliv(y ~ x | z, d, fe = ~ unit + year, vcov = "cluster", cluster = ~ unit, delt
 
 remote <- spliv_pattern("Remote units", ~ distance)
 spliv(y ~ x | z, d, fe = ~ unit + year, delta = 0.1, violation_pattern = remote)
+spliv(y ~ x | z, d, fe = ~ unit + year, method = "ar", delta = 0.1, violation_pattern = remote)
 }
 \references{
+Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a
+single equation in a complete system of stochastic equations. \emph{Annals of
+Mathematical Statistics}, 20(1), 46--63.
+
 Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
 \emph{Review of Economics and Statistics}, 94(1), 260--272.
 }
