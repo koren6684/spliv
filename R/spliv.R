@@ -179,7 +179,8 @@ warn_if_weak <- function(design) {
 
 #' @export
 print.spliv_fit <- function(x, digits = 4, ...) {
-  cat("2SLS with ", toupper(x$method), " intervals (", x$nobs, " observations, ", x$vcov, " standard errors)\n", sep = "")
+  errors <- c(iid = "iid", hc1 = "HC1", cluster = "clustered", conley = "Conley")[[x$vcov]]
+  cat("2SLS with ", toupper(x$method), " intervals (", x$nobs, " observations, ", errors, " standard errors)\n", sep = "")
   if (is.numeric(x$delta) && any(x$delta != 0)) {
     cat("  Direct effect: ", paste(signif(x$delta, digits), collapse = ", "), " per ",
         if (x$scale_instrument == "none") "unit" else "standard deviation", " of the instrument\n", sep = "")

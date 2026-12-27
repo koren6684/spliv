@@ -93,8 +93,8 @@ plot.spliv_surface <- function(x, xlab = "x", ylab = expression(delta), ...) {
     if (attr(x, "estimate") > 0) x$conf.low else x$conf.high
   limit <- max(abs(bound))
   graphics::image(across, up, bound, zlim = c(-limit, limit), xlab = xlab, ylab = ylab,
-                  col = grDevices::hcl.colors(65, "Blue-Red 3", rev = TRUE), ...)
-  graphics::contour(across, up, bound, add = TRUE, col = "grey40")
+                  col = grDevices::hcl.colors(65, "Blue-Red 3", rev = TRUE, alpha = 0.6), ...)
+  graphics::contour(across, up, bound, add = TRUE, col = "grey30")
   tip <- attr(x, "tipping_point")
   graphics::lines(tip$x, tip$delta, lwd = 3)
   invisible(x)

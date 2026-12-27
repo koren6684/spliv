@@ -35,19 +35,13 @@ positive_semidefinite <- function(Q) {
   e$vectors %*% (pmax(e$values, 0) * t(e$vectors))
 }
 
-# Estimates and standard errors at each row of `gamma`
-at_gamma <- function(term, gamma) {
-  g <- cbind(1, -gamma)
-  list(estimate = term$estimate - drop(gamma %*% term$shift),
-       std.error = sqrt(pmax(0, rowSums((g %*% term$Q) * g))))
-}
-
 # Union of the intervals for every gamma between `lower` and `upper`
 uci_interval <- function(term, lower, upper, level) {
   corners <- as.matrix(expand.grid(Map(c, lower, upper)))
-  at <- at_gamma(term, corners)
-  z <- stats::qnorm((1 + level) / 2)
-  c(min(at$estimate - z * at$std.error), max(at$estimate + z * at$std.error))
+  estimate <- term$estimate - drop(corners %*% term$shift)
+  g <- cbind(1, -corners)
+  half <- stats::qnorm((1 + level) / 2) * sqrt(pmax(0, rowSums((g %*% term$Q) * g)))
+  c(min(estimate - half), max(estimate + half))
 }
 
 # Smallest delta at which the interval includes zero: 0 if it already does, and
