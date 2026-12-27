@@ -64,8 +64,10 @@ iv_design <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL, bp
     if (length(unique(in_subset)) < 2L) {
       stop("The BPE subset `", bpe$name, "` must contain some of the sample, but not all of it.")
     }
-    W <- cbind(W * in_subset, W * !in_subset)
-    colnames(W) <- make.unique(colnames(W))
+    if (ncol(W)) {
+      W <- cbind(W * in_subset, W * !in_subset)
+      colnames(W) <- make.unique(colnames(W))
+    }
     fe_ids[] <- lapply(fe_ids, function(id) interaction(id, in_subset, drop = TRUE))
   }
 

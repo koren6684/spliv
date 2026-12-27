@@ -5,45 +5,20 @@ template:
   bootswatch: flatly
 
 reference:
-  - title: Get started
-    contents:
-      - spliv-package
-  - title: Main estimation
+  - title: Estimates
     contents:
       - spliv
-  - title: Pattern definition
+  - title: Direct effects
     contents:
       - spliv_pattern
-      - spliv_eval_pattern
-  - title: Sensitivity paths, surfaces, and tipping points
+      - spliv_spillover
+      - bpe_design
+  - title: Sensitivity
     contents:
       - spliv_sensitivity_path
       - spliv_tipping_point
       - spliv_sensitivity_surface
-      - plot.spliv_surface
-  - title: Inference
+  - title: Standard errors and inference
     contents:
       - spliv_conley
       - spliv_ri
-  - title: Confirmatory BPE
-    contents:
-      - bpe_design
-      - bpe_eval_subset
-      - bpe_validate_design
-  - title: Exploratory diagnostics
-    contents:
-      - bpe_explore_subsets
-  - title: Advanced low-level interface
-    desc: >
-      Lower-level interfaces retained for custom workflows. Ordinary users
-      should normally prefer `spliv()` and `spliv_sensitivity_path()`.
-    contents:
-      - sp_ltz
-      - sp_uci
-      - sp_prior_ltz
-      - sp_sensitivity_ltz_normal
-      - sp_sensitivity_uci_support
-      - sp_sensitivity_ltz_uniform01_as_normal
-  - title: Plotting
-    contents:
-      - plot_sp_sensitivity

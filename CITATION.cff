@@ -1,4 +1,4 @@
-cff-version: 1.2.0
+cff-version: 0.4.0
 title: "spliv: Patterned Sensitivity Analysis for IV with Fixed Effects"
 message: "If you use spliv, please cite the software and the associated working paper when available."
 type: software
@@ -6,8 +6,8 @@ authors:
   - family-names: Koren
     given-names: Ore
     email: okoren@iu.edu
-version: 0.2.1
+version: 0.4.0
 repository-code: "https://github.com/koren6684/spliv"
 url: "https://koren6684.github.io/spliv/"
 license: GPL-3.0-only
-abstract: "Patterned sensitivity analysis for instrumental-variables designs with fixed effects, sensitivity paths, tipping points, and confirmatory BPE diagnostics."
+abstract: "Sensitivity analysis for instrumental-variables designs in which the instrument may affect the outcome directly, in the same way everywhere, following a pattern across places and periods, or through nearby places."

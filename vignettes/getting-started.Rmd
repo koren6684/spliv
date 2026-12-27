@@ -10,184 +10,138 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-library(spliv)
-set.seed(42)
-n <- 240
-z <- rnorm(n)
-w <- rnorm(n)
-exposure <- pnorm(w)
-inactive <- seq_len(n) <= n / 2
-x <- ifelse(inactive, 0, 1) * z + 0.4 * w + rnorm(n)
-y <- 1.2 * x + 0.25 * w + 0.15 * exposure * z + rnorm(n)
-d <- data.frame(y, x, z, w, exposure, inactive)
-f <- y ~ x + w | z + w
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
 ```
 
-## Baseline IV and uniform sensitivity
+This vignette uses simulated data on 100 districts over 10 years. Rainfall (`z`)
+is an instrument for income (`x`), and conflict (`y`) is the outcome. Rainfall
+varies more in the north.
 
-The `spliv()` estimator accepts the usual IV formula `y ~ X | Z`. Ordinary
-exogenous controls belong on both sides, as in `y ~ x + w | z + w`. With no
-method or bound supplied, the baseline is UCI at `delta = 0`; a positive
-`delta` allows a bounded uniform direct effect. On the default scale, `delta`
-is an outcome-unit direct effect for a one-residual-SD instrument shift.
+```{r data}
+library(spliv)
+
+set.seed(42)
+d <- expand.grid(district = 1:100, year = 2001:2010)
+d$lat <- runif(100, 5, 15)[d$district]
+d$lon <- runif(100, 0, 20)[d$district]
+d$north <- d$lat > 12
+
+# Rainfall is similar in nearby districts
+km <- as.matrix(dist(d[1:100, c("lat", "lon")])) * 111
+rain <- t(chol(exp(-km / 300))) %*% matrix(rnorm(1000), 100)
+d$z <- as.vector(rain) * ifelse(d$north, 2, 1)
+
+shock <- rnorm(1000)
+d$x <- d$z + shock + rnorm(1000)
+d$y <- 0.5 * d$x + shock + rnorm(1000)
+```
+
+## 2SLS and a uniform direct effect
+
+The formula lists the treatment and controls to the left of `|`, and the
+instrument and controls to the right. Without `delta`, the result is that of
+2SLS.
 
 ```{r baseline}
-baseline <- spliv(f, d, vcov = "hc1")
-baseline$estimates
-uniform <- spliv(f, d, method = "uci", delta = 0.20, vcov = "hc1",
-                 grid = list(steps = 9))
-uniform$estimates
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district)
 ```
 
-## A patterned UCI/LTZ analysis
+With `delta`, the interval allows for a direct effect of up to this size in
+either direction. `delta` is the direct effect of a one-standard-deviation change
+in the instrument, net of the fixed effects and controls.
 
-Patterns are explicit objects with a substantive rationale. Here the direct
-effect is allowed to be larger where the synthetic exposure is larger.
+```{r uniform}
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+      delta = 0.1)
+```
+
+## Direct effects that differ between places
+
+A pattern states where or when the direct effect is larger. By default it is
+scaled so that `delta` is the average direct effect, and patterns can be compared
+with each other.
 
 ```{r pattern}
-pattern <- spliv_pattern(
-  name = "Exposure pattern", pattern = ~ exposure,
-  rationale = "The alternative channel is stronger at higher exposure.",
-  variables_used = "exposure", pattern_type = "theory_defined",
-  normalize = "mean_abs"
-)
-spliv_eval_pattern(pattern, d)[1:5]
-patterned_uci <- spliv(f, d, method = "uci", delta = 0.20, vcov = "hc1",
-                       violation_pattern = pattern, grid = list(steps = 9))
-patterned_ltz <- spliv(f, d, method = "ltz", delta = 0.20, vcov = "hc1",
-                       violation_pattern = pattern)
-patterned_uci$estimates
-patterned_ltz$estimates
-patterned_uci$violation_pattern$effective_weight
+north <- spliv_pattern("North", ~ north)
+fit <- spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+             delta = 0.1, violation_pattern = north)
+fit
 ```
 
-The effective weight says how much the pattern moves the estimate relative to a
-uniform direct effect of the same `delta`. A pattern with effective weight `w`
-moves the estimate as much as a uniform direct effect of `w * delta`; the
-intervals differ because the standard errors do.
-Under the default `normalize = "mean_abs"`, `delta` is the average direct
-effect; under `normalize = "max_abs"`, it is the direct effect where the pattern
-peaks; `normalize = "effective"` sets `w = 1`, so patterns can be compared at
-the same effective violation.
+The effective weight compares the shift in the estimate with that of a direct
+effect of the same average size that is spread evenly. For a zone, it equals the
+zone's share of the variation in the instrument divided by its share of the
+observations.
 
-## Sensitivity paths and tipping points
+## The direct effect that overturns the result
 
-Paths make the sensitivity grid explicit. The tipping point is the smallest
-`delta` at which the interval includes zero. `spliv_tipping_point()` solves for
-it exactly from the baseline fit; `type = "grid"` returns the first grid value
-whose interval includes zero.
-
-```{r paths}
-path <- spliv_sensitivity_path(
-  f, d, method = "uci", delta_grid = seq(0, 0.30, by = 0.05),
-  vcov = "hc1", violation_pattern = pattern
-)
-head(path)
+```{r path}
+path <- spliv_sensitivity_path(y ~ x | z, d, fe = ~ district + year,
+                               vcov = "cluster", cluster = ~ district,
+                               delta_grid = seq(0, 1, by = 0.05), violation_pattern = north)
 spliv_tipping_point(path)
-spliv_tipping_point(path, type = "grid")
+plot(path)
 ```
 
-## Two-dimensional sensitivity surfaces
+To report the tipping point as a share of the variation in the outcome, divide it
+by `attr(path, "residual_outcome_sd")`.
 
-A sensitivity surface varies two parameters at once. With UCI, the second axis
-indexes a family of violation patterns; here, how sharply the direct effect
-rises with exposure. The black line is the exact frontier where the interval
-first includes zero.
+## Spillovers
 
-```{r surface, fig.width = 6, fig.height = 4}
-steepness <- function(k) spliv_pattern(
-  ~ exposure^k, name = "Exposure pattern",
-  rationale = "The alternative channel is stronger at higher exposure."
-)
-surface <- spliv_sensitivity_surface(
-  f, d, method = "uci", delta_grid = seq(0, 0.6, by = 0.02),
-  pattern = steepness, pattern_values = c(0.5, 1, 2, 4),
-  pattern_label = "Exponent on exposure", vcov = "hc1"
-)
-attr(surface, "frontier")
-plot(surface)
+The instrument may also affect the outcome in other places. A spillover averages
+the instrument over the districts within a given distance in the same year. Its
+effective weight is Moran's I of the instrument.
+
+```{r spillover}
+nearby <- spliv_spillover(~ lat, ~ lon, cutoff = 200, time = ~ year)
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+      delta = 0.1, violation_pattern = nearby)
 ```
 
-With LTZ, the axes are the prior mean and SD of the direct effect:
+If places affect each other in another way, such as through trade or migration
+routes, `weights` accepts a matrix with the exposure of each place to every other.
 
-```{r surface-ltz, fig.width = 6, fig.height = 4}
-ltz_surface <- spliv_sensitivity_surface(
-  f, d, method = "ltz", delta_grid = seq(0, 0.6, by = 0.02),
-  mean_grid = seq(-0.3, 0.3, by = 0.05), vcov = "hc1"
-)
-plot(ltz_surface)
+## Spatial correlation and randomization inference
+
+`spliv_conley()` allows for errors that are correlated between nearby districts
+and over time.
+
+```{r conley}
+spatial <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ district, time = ~ year, lag = 2)
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = spatial, delta = 0.1)
 ```
 
-## Spatial panels: Conley standard errors and randomization inference
+`spliv_ri()` reassigns the rainfall of entire years, which keeps the spatial
+pattern of each year.
 
-`spliv_conley()` allows scores to be correlated within a distance cutoff in
-the same period and within a unit across periods. `spliv_ri()` shuffles whole
-years of the instrument across all units and inverts the studentized
-Anderson-Rubin statistic.
-
-```{r spatial-panel}
-set.seed(7)
-cells <- data.frame(id = 1:100, lat = runif(100, -5, 5), lon = runif(100, 30, 40))
-p <- merge(cells, data.frame(year = 2001:2008))
-shock <- rnorm(8)
-p$z <- shock[p$year - 2000] * (1 + 0.5 * cos(p$lat)) + rnorm(nrow(p), sd = 0.5)
-p$x <- 0.8 * p$z + rnorm(nrow(p))
-p$y <- 0.5 * p$x + rnorm(nrow(p))
-
-cv <- spliv_conley(~ lat, ~ lon, cutoff = 300, unit = ~ id, time = ~ year, lag = 2)
-spliv(y ~ x | z, p, fe = ~ id + year, vcov = cv, method = "ltz", delta = 0)$estimates
-
-spliv_ri(y ~ x | z, p, unit = ~ id, time = ~ year, fe = ~ id + year,
-         vcov = cv, draws = 199, seed = 1)
+```{r ri}
+spliv_ri(y ~ x | z, d, unit = ~ district, time = ~ year, fe = ~ district,
+         draws = 199, seed = 1)
 ```
 
-## Confirmatory BPE design and transport sensitivity
+## Estimating the direct effect
 
-BPE uses an outcome-independent subset, specified before examining the
-outcome analysis, where the instrument should not move the treatment.
-`spliv()` estimates the treatment effect from the difference between the
-subset's first stage and the rest of the sample's, with the instrument's
-direct effect estimated as a control. The subset's first stage does not have
-to be zero. The identifying assumption is transport: the direct effect is the
-same inside and outside the subset. The design record requires a non-empty
-transportability rationale. When the subset's first stage is not zero, the
-estimator also assumes that the treatment effect is the same inside and
-outside the subset; when it is zero, the estimate is the effect outside the
-subset.
+If the instrument moves the treatment less in some part of the sample, the direct
+effect can be estimated rather than assumed. In the data below, rainfall has a
+direct effect of 0.1 and hardly affects income in irrigated districts. A BPE design (van Kippersluis and
+Rietveld 2018) requires that the direct effect be the same inside and outside
+this subset.
 
 ```{r bpe}
-design <- bpe_design(
-  name = "Theory-defined inactive subset", subset = ~ inactive,
-  rationale = "The treatment channel is absent in the inactive subset.",
-  variables_used = "inactive", subset_type = "theory_defined",
-  pre_specified = TRUE,
-  transportability_rationale = "The instrument's direct effect is the same in both subsets."
-)
-# 120 observations per subset; the default floor is 200.
-validation <- bpe_validate_design(f, d, design = design, vcov = "hc1",
-                                  bpe_min_n_S = 100)
-validation
-
-bpe_fit <- spliv(f, d, method = "bpe", bpe_design = design, vcov = "hc1",
-                 bpe_min_n_S = 100)
-bpe_fit$estimates[bpe_fit$estimates$term == "x", ]
+d$irrigated <- d$district %% 4 == 0
+d$x <- d$z * ifelse(d$irrigated, 0.2, 1) + shock + rnorm(1000)
+d$y <- 0.5 * d$x + 0.1 * d$z + shock + rnorm(1000)
+irrigated <- bpe_design("Irrigated districts", ~ irrigated,
+                        rationale = "Rainfall affects conflict directly in the same way in all districts.")
+spliv(y ~ x | z, d, fe = ~ district + year, vcov = "cluster", cluster = ~ district,
+      method = "bpe", bpe_design = irrigated)
 ```
 
-The Anderson-Rubin interval in the validation record stays valid when the
-first-stage difference is weak and can be unbounded; eligibility does not
-depend on the F statistic. With `method = "uci"` or `"ltz"`, `delta` bounds
-how much larger the direct effect may be outside the subset than inside it:
+## References
 
-```{r bpe-transport}
-transport <- spliv_sensitivity_path(f, d, method = "uci", bpe_design = design,
-                                    delta_grid = seq(0, 0.5, by = 0.05),
-                                    vcov = "hc1", bpe_min_n_S = 100)
-spliv_tipping_point(transport)["x"]
-```
+Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
+*Review of Economics and Statistics*, 94(1), 260--272.
 
-`bpe_explore_subsets()` is available for transparent exploratory diagnostics,
-but exploratory subgroup search and selecting the first passing rule are not
-confirmatory BPE. Confirmatory claims require a pre-specified design and a
-reported validation record.
+van Kippersluis, H., and Rietveld, C. A. (2018). Beyond plausibly exogenous. *The
+Econometrics Journal*, 21(3), 316--331.
