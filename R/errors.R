@@ -4,10 +4,7 @@
 error_structure <- function(vcov, cluster, data) {
   if (inherits(vcov, "spliv_conley")) {
     needed <- unlist(vcov[c("lat", "lon", "unit", "time")])
-    missing_vars <- setdiff(needed, names(data))
-    if (length(missing_vars)) {
-      stop("Not found in `data`: ", paste(missing_vars, collapse = ", "))
-    }
+    check_columns(needed, data)
     return(list(type = "conley", spec = vcov, data = data[unique(needed)]))
   }
   type <- match.arg(vcov, c("iid", "hc1", "cluster"))
@@ -18,6 +15,7 @@ error_structure <- function(vcov, cluster, data) {
     stop("`vcov = \"cluster\"` needs `cluster`, for example ~ state.")
   }
   if (inherits(cluster, "formula")) {
+    check_columns(all.vars(cluster), data)
     cluster <- stats::model.frame(cluster, data, na.action = stats::na.pass)
     if (ncol(cluster) != 1L) {
       stop("`cluster` must name one variable.")

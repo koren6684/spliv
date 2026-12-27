@@ -50,8 +50,9 @@ spliv_ri <- function(formula, data, unit, time = NULL, scheme = c("years", "unit
   if (scheme == "years" && is.null(time)) {
     stop("`scheme = \"years\"` needs `time`.")
   }
-  if (!all(c(unit, time, strata) %in% names(data)) || anyNA(data[c(unit, time, strata)])) {
-    stop("`unit`, `time` and `strata` must be columns of `data` without missing values.")
+  check_columns(c(unit, time, strata), data)
+  if (anyNA(data[c(unit, time, strata)])) {
+    stop("`unit`, `time` and `strata` cannot have missing values.")
   }
   if (!is.numeric(delta) || length(delta) != 1L || !(delta >= 0)) {
     stop("`delta` must be a non-negative number.")

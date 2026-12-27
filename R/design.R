@@ -10,10 +10,7 @@ iv_design <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL, bp
   }
   model <- split_formula(formula)
   vars <- unique(c(all.vars(model$outcome), all.vars(model$instruments)))
-  missing_vars <- setdiff(vars, names(data))
-  if (length(missing_vars)) {
-    stop("Not found in `data`: ", paste(missing_vars, collapse = ", "))
-  }
+  check_columns(vars, data)
 
   # Rows with complete data on everything the model uses
   fe_ids <- fixed_effect_ids(fe, data)
@@ -106,6 +103,13 @@ iv_design <- function(formula, data, fe = NULL, vcov = "iid", cluster = NULL, bp
   fit_2sls(design)
 }
 
+check_columns <- function(columns, data) {
+  missing <- setdiff(columns, names(data))
+  if (length(missing)) {
+    stop("Not found in `data`: ", paste(missing, collapse = ", "), call. = FALSE)
+  }
+}
+
 # y ~ x + w | z + w becomes y ~ x + w and ~ z + w
 split_formula <- function(formula) {
   is_bar <- function(e) is.call(e) && identical(e[[1L]], as.name("|"))
@@ -128,6 +132,7 @@ fixed_effect_ids <- function(fe, data) {
   if (!inherits(fe, "formula") || length(fe) != 2L) {
     stop("`fe` must be a one-sided formula such as ~ unit + year.")
   }
+  check_columns(all.vars(fe), data)
   terms_of <- function(e) if (is.call(e) && identical(e[[1L]], as.name("+"))) c(terms_of(e[[2L]]), terms_of(e[[3L]])) else list(e)
   id <- function(e) {
     if (is.call(e) && identical(e[[1L]], as.name("^"))) {

@@ -132,6 +132,9 @@ ltz_row <- function(term, prior, level) {
 
 uci_bounds <- function(delta, instruments) {
   q <- length(instruments)
+  if (!is.numeric(delta)) {
+    stop("`delta` must be a number.")
+  }
   if (is.matrix(delta)) {
     bounds <- delta
   } else {
@@ -140,7 +143,7 @@ uci_bounds <- function(delta, instruments) {
     }
     bounds <- cbind(-rep_len(delta, q), rep_len(delta, q))
   }
-  if (!is.numeric(bounds) || any(dim(bounds) != c(q, 2L)) || !all(is.finite(bounds)) || any(bounds[, 1] > bounds[, 2])) {
+  if (any(dim(bounds) != c(q, 2L)) || !all(is.finite(bounds)) || any(bounds[, 1] > bounds[, 2])) {
     stop("`delta` must be a non-negative number, or a matrix with a lower and an upper bound for each instrument.")
   }
   bounds

@@ -72,8 +72,9 @@ spliv_spillover <- function(lat = NULL, lon = NULL, cutoff = NULL, time = NULL,
 # same period; zero without any
 nearby_average <- function(spillover, data, Z) {
   needed <- unlist(spillover[c("lat", "lon", "time", "unit")])
-  if (!all(needed %in% names(data)) || anyNA(data[needed])) {
-    stop("The columns of the spillover must be in `data`, without missing values in the estimation sample.")
+  check_columns(needed, data)
+  if (anyNA(data[needed])) {
+    stop("The columns that describe a spillover cannot be missing in the estimation sample.")
   }
   if (is.null(spillover$weights)) {
     place <- locations(data[[spillover$lat]], data[[spillover$lon]])
