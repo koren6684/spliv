@@ -2,7 +2,7 @@
 % Please edit documentation in R/ri.R
 \name{spliv_ri}
 \alias{spliv_ri}
-\title{Randomization Inference by Shuffling the Instrument}
+\title{Randomization inference that shuffles the instrument}
 \usage{
 spliv_ri(
   formula,
@@ -12,8 +12,7 @@ spliv_ri(
   scheme = c("years", "units"),
   strata = NULL,
   fe = NULL,
-  fe_engine = c("fixest", "lfe"),
-  vcov = c("hc1", "iid", "cluster"),
+  vcov = "hc1",
   cluster = NULL,
   draws = 999,
   beta0 = 0,
@@ -21,138 +20,75 @@ spliv_ri(
   violation_pattern = NULL,
   scale_instrument = c("residual_sd", "none"),
   level = 0.95,
-  beta_grid = NULL,
-  theta_points = 21,
   seed = NULL
 )
 }
 \arguments{
-\item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
-appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
-a transformation such as \code{log(y)}; rows where it is not finite are dropped
-with a message. The instruments follow the outcome equation's intercept:
-\code{y ~ x - 1 | z} fits no intercept in either equation. A control collinear
-with other controls or the fixed effects is dropped with a warning; a
-treatment or excluded instrument that is collinear, or that the fixed
-effects absorb, is an error.}
+\item{formula}{\code{y ~ x + w | z + w}, where \code{x} is the treatment, \code{z} the
+instrument, and \code{w} the controls, which belong on both sides.}
 
-\item{data}{Data frame.}
+\item{data}{A data frame.}
 
-\item{unit}{Identifier of the unit that receives the instrument (a cell,
-district, or state), as a one-sided formula or column name. Several rows
-may share a unit and period, for example survey respondents in a state,
-if the instrument is the same for all of them.}
+\item{unit, time}{The unit and period, as column names or one-sided formulas.
+\code{time} can be left out for a cross section with \code{scheme = "units"}.}
 
-\item{time}{Period identifier, as a one-sided formula or column name.
-Required for \code{scheme = "years"}; optional for \code{scheme = "units"}.}
+\item{scheme}{Shuffle \code{"years"} or \code{"units"}?}
 
-\item{scheme}{\code{"years"} to shuffle periods across all units at once, or
-\code{"units"} to shuffle units' instrument series.}
+\item{strata}{Optional. Shuffle only within the groups of this variable, as a
+column name or one-sided formula.}
 
-\item{strata}{Optional one-sided formula or column name. The permutation
-only exchanges periods (or units) in the same stratum, so \code{strata} must
-be constant within each period (or unit).}
+\item{fe}{Fixed effects, as a one-sided formula such as \code{~ unit + year}.
+\code{a^b} is the interaction of \code{a} and \code{b}.}
 
-\item{fe}{Optional one-sided formula of fixed effects, such as
-\code{~ unit + year}. \code{a^b} adds the interaction of \code{a} and \code{b} as one fixed
-effect, as in fixest. Other fixest syntax (varying slopes) is not
-supported.}
+\item{vcov}{Standard errors: \code{"iid"}, \code{"hc1"}, \code{"cluster"}, or the result of
+\code{\link[=spliv_conley]{spliv_conley()}}.}
 
-\item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
+\item{cluster}{For \code{vcov = "cluster"}, a one-sided formula such as \code{~ unit}
+or a vector with one value per row.}
 
-\item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}, or a \code{\link[=spliv_conley]{spliv_conley()}}
-specification for Conley spatial and serial standard errors. See
-"Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
-corrections.}
+\item{draws}{Number of random reassignments.}
 
-\item{cluster}{One-sided formula naming the cluster variable (\code{~ state}),
-or a vector with one cluster id per row of \code{data}. Rows with a missing
-cluster id are dropped. Required when \code{vcov = "cluster"} and ignored, with
-a warning, otherwise. Multiway clustering is not supported.}
+\item{beta0}{The effect to test.}
 
-\item{draws}{Number of random permutations. If the number of distinct
-permutations is no larger than \code{draws}, all are used and the test is
-exact.}
+\item{delta}{The size of the direct effect; see \code{\link[=spliv]{spliv()}}.}
 
-\item{beta0}{Null value reported as \code{p_value}. Default \code{0}.}
+\item{violation_pattern}{A \code{\link[=spliv_pattern]{spliv_pattern()}} or \code{\link[=spliv_spillover]{spliv_spillover()}}. Without
+one, the direct effect is the same everywhere.}
 
-\item{delta}{Non-negative bound on the direct effect, in the units of
-\code{\link[=spliv]{spliv()}} (outcome units per residual SD of the instrument, or per unit of
-a \code{violation_pattern}). Default \code{0}, the exclusion restriction.}
+\item{scale_instrument}{\code{"residual_sd"}, the default, or \code{"none"} to express
+\code{delta} per unit of the instrument.}
 
-\item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
-direct effect of the instrument may vary across observations. If omitted,
-LTZ/UCI use the uniform direct-effect behavior. With \code{bpe_design}, the
-pattern shapes the transport violation outside the subset.}
+\item{level}{Confidence level.}
 
-\item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
-
-\item{level}{Confidence level of the randomization-inference set.}
-
-\item{beta_grid}{Values of \eqn{\beta_0} at which to invert the test.
-Defaults to 801 points spanning the 2SLS estimate plus or minus ten
-standard errors.}
-
-\item{theta_points}{Number of direct-effect values checked in
-\eqn{[-\delta, \delta]} when \code{delta > 0}. The p-value is the largest
-over these values; because it need not be monotone in the direct effect,
-it is rechecked on a grid ten times finer at \code{beta0} and next to the edges
-of the set. It remains a grid maximum, so the reported p-value can be
-slightly below the supremum over the interval.}
-
-\item{seed}{Optional seed for the permutations. The global random number
-state is restored afterwards.}
+\item{seed}{Optional seed for the random number generator.}
 }
 \value{
-An object of class \code{spliv_ri} with the p-value at \code{beta0}, the
-randomization-inference set as a data frame of intervals, the p-value
-curve over \code{beta_grid}, and the draws' statistics at \code{beta0}.
+An object of class \code{spliv_ri}, a list that includes the 2SLS
+\code{estimate}, the \code{p_value} for \code{beta0}, and \code{ri_set}, the values of the
+treatment effect that the test does not reject. An infinite end means that
+the set continues beyond 10 standard errors from the estimate.
 }
 \description{
-Tests the treatment effect by re-assigning the instrument under one of two
-schemes. With \code{scheme = "years"}, the instrument a unit received in period
-\eqn{t} is replaced by the value the same unit received in period
-\eqn{\pi(t)}, for a random permutation \eqn{\pi} of periods; whole periods
-move together, which keeps each period's spatial pattern and suits weather
-and other common shocks. With \code{scheme = "units"}, each unit's instrument
-series is replaced by that of unit \eqn{\pi(i)}, which suits instruments
-assigned to states, districts, or other clusters. \code{strata} restricts the
-permutation to groups of periods or units within which assignment is
-exchangeable, such as regions.
+Tests a value of the treatment effect by reassigning the instrument across
+periods or across units and comparing the Anderson-Rubin statistic with its
+distribution under these reassignments. The test does not need a strong first
+stage or a large number of clusters.
 }
 \details{
-The statistic is the studentized Anderson-Rubin statistic for
-\eqn{H_0: \beta = \beta_0}, computed with the covariance in \code{vcov}, which
-keeps the test valid under weak instruments and, asymptotically, when only
-the weak null holds. With \code{delta > 0} the test allows a direct effect of the
-instrument bounded as in \code{\link[=spliv]{spliv()}} with \code{method = "uci"}: a value
-\eqn{\beta_0} is rejected only if it is rejected for every direct effect in
-the bound.
+With \code{scheme = "years"}, all units receive their own instrument from another
+period, and whole periods move together. This keeps the spatial pattern of
+each period and suits weather and other shocks that many places share. With
+\code{scheme = "units"}, each unit receives the instrument series of another unit.
+If there are no more than \code{draws} possible reassignments, all of them are used.
 
-Rows whose unit has no instrument value in the period it is
-assigned are dropped from that draw. When the instrument is a column of
-\code{data}, values from rows outside the estimation sample are used before
-dropping. The randomization-inference set is computed on \code{beta_grid}; an
-interval that reaches the edge of the grid is reported as open on that
-side.
+With \code{delta > 0}, the p-value is the largest one across all direct effects
+between \code{-delta} and \code{delta}.
 }
 \examples{
 set.seed(1)
-units <- 40; years <- 8
-d <- expand.grid(id = seq_len(units), year = seq_len(years))
-shock <- rnorm(years)
-d$z <- shock[d$year] + rnorm(nrow(d), sd = 0.5)
-d$x <- d$z + rnorm(nrow(d))
-d$y <- 0.5 * d$x + rnorm(nrow(d))
-spliv_ri(y ~ x | z, d, fe = ~ id, unit = ~ id, time = ~ year,
-         draws = 199, seed = 2)
-
-# An instrument assigned to states, shuffled across states within regions
-st <- data.frame(state = 1:30, region = rep(1:5, each = 6), z = rnorm(30))
-p <- st[rep(1:30, each = 20), ]
-p$x <- p$z + rnorm(nrow(p))
-p$y <- 0.5 * p$x + rnorm(nrow(p))
-spliv_ri(y ~ x + factor(region) | z + factor(region), p, unit = ~ state,
-         scheme = "units", strata = ~ region, vcov = "cluster",
-         cluster = ~ state, draws = 199, seed = 3)
+d <- expand.grid(unit = 1:30, year = 1:10)
+d$z <- rnorm(10)[d$year] + rnorm(300)
+d$x <- d$z + rnorm(300)
+d$y <- d$x + rnorm(300)
+spliv_ri(y ~ x | z, d, unit = ~ unit, time = ~ year, fe = ~ unit, draws = 199, seed = 1)
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/conley.R
 \name{spliv_conley}
 \alias{spliv_conley}
-\title{Conley Spatial and Serial Covariance}
+\title{Conley standard errors}
 \usage{
 spliv_conley(
   lat,
@@ -16,58 +16,41 @@ spliv_conley(
 )
 }
 \arguments{
-\item{lat, lon}{Latitude and longitude in decimal degrees, as one-sided
-formulas (\code{~ lat}) or column names. With \code{distance = "euclidean"}, these
-are projected coordinates (northing and easting) in kilometers.}
+\item{lat, lon}{Coordinates, as column names or one-sided formulas. Decimal
+degrees, unless \code{distance = "euclidean"}.}
 
-\item{cutoff}{Distance cutoff in kilometers.}
+\item{cutoff}{Distance in kilometers beyond which errors are independent, or
+in the units of the coordinates if \code{distance = "euclidean"}.}
 
-\item{kernel}{Spatial kernel: \code{"bartlett"} (default; weight \code{1 - d / cutoff})
-or \code{"uniform"} (weight 1 within the cutoff). The uniform kernel more often
-gives a covariance matrix that is not positive semidefinite, which spliv
-then repairs. The default was \code{"uniform"} before spliv 0.3.2.}
+\item{kernel}{\code{"bartlett"} weights fall linearly to zero at the cutoff;
+\code{"uniform"} gives every pair within the cutoff the same weight.}
 
-\item{unit, time}{Unit and period identifiers, as one-sided formulas or
-column names. \code{time} defines the periods within which spatial
-correlation is allowed; without it, the data are treated as one cross
-section. \code{time} must be numeric (for example a year) or a \code{Date} when
-\code{lag > 0}.}
+\item{unit, time}{The unit and period, as column names or one-sided formulas.
+Without \code{time}, the data are treated as one cross section.}
 
-\item{lag}{Number of periods of serial correlation within a unit, with
-Bartlett weights. \code{0} allows none.}
+\item{lag}{Number of periods over which the errors of a unit are correlated,
+with weights that fall linearly. \code{Inf} gives all periods of a unit the same
+weight, as when errors are clustered by unit.}
 
-\item{distance}{\code{"haversine"} (great-circle distance on a sphere of radius
-6371 km) or \code{"euclidean"}.}
+\item{distance}{\code{"haversine"} or \code{"euclidean"}.}
 }
 \value{
-An object of class \code{spliv_conley}, passed as \code{vcov}.
+An object of class \code{spliv_conley}.
 }
 \description{
-Specifies Conley standard errors for \code{\link[=spliv]{spliv()}},
-\code{\link[=spliv_sensitivity_path]{spliv_sensitivity_path()}}, \code{\link[=spliv_sensitivity_surface]{spliv_sensitivity_surface()}}, and
-\code{\link[=spliv_ri]{spliv_ri()}}. Scores are allowed to be correlated across observations in
-the same period that lie within \code{cutoff} kilometers of each other and,
-when \code{lag > 0}, within the same unit across up to \code{lag} periods.
-}
-\details{
-No small-sample correction is applied. A Conley covariance matrix
-need not be positive semidefinite in finite samples, especially with the
-uniform kernel. When the coefficient covariance is not, its negative
-eigenvalues are set to zero and \code{\link[=spliv]{spliv()}} warns. UCI bounds use the same
-repair at every value of the direct effect, so UCI at \code{delta = 0} equals
-LTZ at a zero prior; when the joint score covariance is not positive
-semidefinite, the bounds are found on a dense grid rather than at the
-corners of the violation range.
+Allows the errors of nearby observations to be correlated: observations in
+the same period that are less than \code{cutoff} kilometers apart (Conley 1999),
+and, with \code{lag}, observations of the same unit up to \code{lag} periods apart
+(Hsiang 2010). Pass the result to the \code{vcov} argument of \code{\link[=spliv]{spliv()}}.
 }
 \examples{
-cv <- spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ id, time = ~ year, lag = 2)
-cv
+spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ cell, time = ~ year, lag = 2)
 }
 \references{
-Conley, T. G. (1999). GMM estimation with cross sectional
-dependence. \emph{Journal of Econometrics}, 92(1), 1-45.
+Conley, T. G. (1999). GMM estimation with cross sectional dependence.
+\emph{Journal of Econometrics}, 92(1), 1--45.
 
 Hsiang, S. M. (2010). Temperatures and cyclones strongly associated with
-economic production in the Caribbean and Central America. \emph{Proceedings of
-the National Academy of Sciences}, 107(35), 15367-15372.
+economic production in the Caribbean and Central America. \emph{Proceedings of the
+National Academy of Sciences}, 107(35), 15367--15372.
 }

@@ -1,27 +1,27 @@
 Package: spliv
 Type: Package
 Title: Patterned Sensitivity Analysis for IV with Fixed Effects
-Version: 0.3.2
+Version: 0.4.0
 Authors@R: person(given = "Ore", family = "Koren", role = c("aut", "cre"), email = "okoren@iu.edu")
-Description: Patterned sensitivity analysis for instrumental-variables designs
-    with fixed effects or other residualization steps. The package provides
-    uniform Conley-style sensitivity as a baseline, researcher-specified
-    direct-effect patterns, sensitivity paths, surfaces, and exact tipping
-    points, confirmatory Beyond Plausibly Exogenous estimation with
-    transport sensitivity, Conley spatial and serial standard errors, and
-    randomization inference that shuffles the instrument across years or
-    across units, within strata.
+Description: Sensitivity analysis for instrumental-variables designs in which the
+    instrument may affect the outcome directly. The direct effect can be the same
+    for all observations, follow a pattern across places and periods, or come from
+    nearby places. The package calculates how far such a violation shifts the
+    estimate and how large it must be to overturn the result, following Conley,
+    Hansen, and Rossi (2012) <doi:10.1162/REST_a_00139>. It supports fixed effects,
+    clustered and Conley standard errors, Anderson-Rubin tests for weak instruments,
+    randomization inference, and estimation of the direct effect from a subset of
+    the data.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.1)
 Imports:
-    stats,
+    fixest,
     graphics,
-    fixest
+    grDevices,
+    stats
 Suggests:
-    lfe,
     testthat (>= 3.0.0),
-    ggplot2,
     knitr,
     rmarkdown
 Config/testthat/edition: 3
@@ -30,4 +30,4 @@ URL: https://koren6684.github.io/spliv/,
     https://github.com/koren6684/spliv
 BugReports: https://github.com/koren6684/spliv/issues
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
+Config/roxygen2/version: 8.1.0

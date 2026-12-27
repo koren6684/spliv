@@ -2,220 +2,116 @@
 % Please edit documentation in R/spliv.R
 \name{spliv}
 \alias{spliv}
-\title{Patterned Sensitivity Analysis for Plausibly Exogenous IV}
+\title{Instrumental-variables estimates when the instrument may affect the outcome directly}
 \usage{
 spliv(
   formula,
   data,
   fe = NULL,
-  fe_engine = c("fixest", "lfe"),
-  vcov = c("iid", "hc1", "cluster"),
+  vcov = "iid",
   cluster = NULL,
-  method = c("uci", "ltz", "bpe"),
+  method = c("uci", "ltz", "ar", "bpe"),
+  delta = 0,
   prior = NULL,
-  delta = NULL,
   violation_pattern = NULL,
   bpe_design = NULL,
-  bpe_nuisance = c("by_subset", "shared"),
-  bpe_min_n_S = 200,
-  bpe_min_clusters_S = 30,
-  bpe_min_varZ_S = 1e-06,
-  bpe_equiv_ratio = 0.2,
-  bpe_not_applicable = c("na", "error"),
   scale_instrument = c("residual_sd", "none"),
-  grid = list()
+  level = 0.95
 )
 }
 \arguments{
-\item{formula}{IV formula \code{y ~ X | Z}. Ordinary exogenous controls must
-appear on both sides, for example \code{y ~ x + w | z + w}. The outcome may be
-a transformation such as \code{log(y)}; rows where it is not finite are dropped
-with a message. The instruments follow the outcome equation's intercept:
-\code{y ~ x - 1 | z} fits no intercept in either equation. A control collinear
-with other controls or the fixed effects is dropped with a warning; a
-treatment or excluded instrument that is collinear, or that the fixed
-effects absorb, is an error.}
+\item{formula}{\code{y ~ x + w | z + w}, where \code{x} is the treatment, \code{z} the
+instrument, and \code{w} the controls, which belong on both sides.}
 
-\item{data}{Data frame.}
+\item{data}{A data frame.}
 
-\item{fe}{Optional one-sided formula of fixed effects, such as
-\code{~ unit + year}. \code{a^b} adds the interaction of \code{a} and \code{b} as one fixed
-effect, as in fixest. Other fixest syntax (varying slopes) is not
-supported.}
+\item{fe}{Fixed effects, as a one-sided formula such as \code{~ unit + year}.
+\code{a^b} is the interaction of \code{a} and \code{b}.}
 
-\item{fe_engine}{FE demeaning engine, one of \code{"fixest"} or \code{"lfe"}.}
+\item{vcov}{Standard errors: \code{"iid"}, \code{"hc1"}, \code{"cluster"}, or the result of
+\code{\link[=spliv_conley]{spliv_conley()}}.}
 
-\item{vcov}{One of \code{"iid"}, \code{"hc1"}, or \code{"cluster"}, or a \code{\link[=spliv_conley]{spliv_conley()}}
-specification for Conley spatial and serial standard errors. See
-"Standard errors" in the Details of \code{\link[=spliv]{spliv()}} for the small-sample
-corrections.}
+\item{cluster}{For \code{vcov = "cluster"}, a one-sided formula such as \code{~ unit}
+or a vector with one value per row.}
 
-\item{cluster}{One-sided formula naming the cluster variable (\code{~ state}),
-or a vector with one cluster id per row of \code{data}. Rows with a missing
-cluster id are dropped. Required when \code{vcov = "cluster"} and ignored, with
-a warning, otherwise. Multiway clustering is not supported.}
+\item{method}{\code{"uci"}, \code{"ltz"}, \code{"ar"}, or \code{"bpe"}.}
 
-\item{method}{One of \code{"uci"}, \code{"ltz"}, or \code{"bpe"}. The default is the
-conventional UCI analysis.}
+\item{delta}{The size of the direct effect: one number, or one per
+instrument. For \code{"uci"} and \code{"ar"}, a matrix with one row per instrument and columns
+for the lower and upper bound allows a range that is not symmetric.}
 
-\item{prior}{Optional LTZ prior, a list with \code{mu} and \code{Omega} (or \code{omega})
-for the direct effects of the excluded instruments, in the units of
-\code{delta}: per residual SD of each instrument, or raw with
-\code{scale_instrument = "none"}. A scalar \code{mu} applies to every excluded
-instrument; \code{Omega} may be a scalar, a vector of variances or a square
-matrix with one row per excluded instrument. With \code{violation_pattern}, the
-prior is over the scalar pattern coefficient. Before spliv 0.3.2 an
-explicit prior covered every column of Z in raw units; that layout now
-gives an error that explains the change.}
+\item{prior}{For \code{"ltz"}, a list with the prior mean \code{mu} and variance
+\code{Omega} of the direct effects, instead of \code{delta}. Single numbers apply to
+every instrument.}
 
-\item{delta}{Optional non-negative sensitivity magnitude. With
-\code{scale_instrument = "residual_sd"}, delta is the direct outcome effect of
-a one-residual-SD shift in an instrument. With \code{scale_instrument = "none"},
-it is the raw direct-effect coefficient. Every excluded instrument is
-relaxed, so the results do not depend on the order of the instruments;
-give one value per instrument to relax them by different amounts, or name
-some in \code{grid$inst}. For UCI, delta gives the bounds \verb{[-delta, +delta]}
-on each instrument's direct effect; for LTZ without an explicit prior, it
-is the standard deviation of a zero-mean normal prior on each.}
+\item{violation_pattern}{A \code{\link[=spliv_pattern]{spliv_pattern()}} or \code{\link[=spliv_spillover]{spliv_spillover()}}. Without
+one, the direct effect is the same everywhere.}
 
-\item{violation_pattern}{Optional \code{spliv_pattern()} object describing how the
-direct effect of the instrument may vary across observations. If omitted,
-LTZ/UCI use the uniform direct-effect behavior. With \code{bpe_design}, the
-pattern shapes the transport violation outside the subset.}
+\item{bpe_design}{A \code{\link[=bpe_design]{bpe_design()}}, needed for \code{method = "bpe"}.}
 
-\item{bpe_design}{A pre-specified \code{bpe_design()} object. Supplying it turns
-the model into the joint BPE model: the subset interaction
-\verb{instrument x 1[outside subset]} becomes the excluded instrument and the
-instrument itself stays in the outcome equation, so its direct effect is
-estimated jointly with the treatment effect. With \code{method = "bpe"} this
-gives the point estimate; with \code{method = "uci"} or \code{"ltz"}, \code{delta} (and an
-optional \code{violation_pattern}) bounds how much larger the direct effect may
-be outside the subset than inside it. See Details.}
+\item{scale_instrument}{\code{"residual_sd"}, the default, or \code{"none"} to express
+\code{delta} per unit of the instrument.}
 
-\item{bpe_nuisance}{\code{"by_subset"} (default) estimates fixed effects,
-controls, and the intercept separately inside and outside the subset, as
-subset regressions do; \code{"shared"} uses one set for the whole sample.}
-
-\item{bpe_min_n_S}{Minimum number of observations required both in the
-subset and outside it. Default \code{200}. This is a floor for estimating the
-subset-specific terms; weak identification is handled by the
-Anderson-Rubin interval rather than by a sample-size or F threshold.}
-
-\item{bpe_min_clusters_S}{Minimum number of clusters required both in the
-subset and outside it when \code{vcov = "cluster"}. Default \code{30}.}
-
-\item{bpe_min_varZ_S}{Minimum residual variance of the instrument required in
-each group. Default \code{1e-6}.}
-
-\item{bpe_equiv_ratio}{Reporting threshold for the subset's first stage as a
-share of the full-sample first stage. Reported in the diagnostics; it does
-not determine eligibility, because the joint model does not require a zero
-first stage in the subset. Default \code{0.2}.}
-
-\item{bpe_not_applicable}{Behavior when the BPE eligibility checks fail. One
-of \code{"na"} (default) to return NA estimates, or \code{"error"} to stop.}
-
-\item{scale_instrument}{One of \code{"residual_sd"} (default) or \code{"none"}.}
-
-\item{grid}{List of UCI settings and the confidence level:
-\itemize{
-\item \code{level}: confidence level, between 0 and 1 (default 0.95).
-\item \code{inst}: the excluded instruments to relax (default: all).
-\item \code{delta}, or \code{gmin} and \code{gmax}: the bounds on each relaxed instrument's
-direct effect, in the units of \code{delta} (per residual SD, or raw with
-\code{scale_instrument = "none"}). Before spliv 0.3.2, \code{gmin} and \code{gmax} were
-in raw units without a pattern. The bounds actually applied to the raw
-coefficients are returned in \code{fit$grid$gamma_min} and \code{gamma_max}.
-\item \code{steps}: grid points per instrument. The UCI bounds are exact whatever
-the value, because the closed form evaluates the corners of the box.
-}
-
-With \code{violation_pattern}, \code{delta}, \code{gmin} and \code{gmax} bound the pattern
-coefficient instead.}
+\item{level}{Confidence level.}
 }
 \value{
-Object of class \code{spliv_fit}.
+An object of class \code{spliv_fit}, a list that includes
+\describe{
+\item{\code{estimates}}{The 2SLS estimate and standard error of each treatment,
+and the interval that allows for the direct effect. For \code{"ltz"}, the
+estimate and standard error also account for the prior.}
+\item{\code{first_stage}}{First-stage F statistics.}
+\item{\code{anderson_rubin}}{For \code{"ar"}, the \code{p_value} of the test of no effect,
+which is the largest one across the direct effects, and the confidence
+\code{set}. When the instrument is weak, the set can be infinite or consist of
+two ranges, and the interval in \code{estimates} covers both.}
+\item{\code{violation_pattern}}{The name and \code{effective_weight} of the pattern:
+how far it shifts the estimate relative to a uniform direct effect of the
+same average size.}
+\item{\code{bpe}}{For a BPE design, the first stages inside and outside the
+subset.}
+}
 }
 \description{
-Main estimator for patterned sensitivity analysis of exclusion violations in
-fixed-effect or residualized IV designs.
+Estimates a 2SLS model and shows how the result changes when the instrument
+is allowed to have a direct effect on the outcome. The direct effect can be
+the same everywhere, or follow a pattern across places and periods.
 }
 \details{
-UCI is the union of conventional IV confidence intervals over the specified
-direct-effect bounds. LTZ propagates a local-to-zero prior mean and covariance
-for the direct effect into the IV estimate and uncertainty.
+Four methods are available. The union of confidence intervals (\code{"uci"})
+reports the widest interval across all direct effects between \code{-delta} and
+\code{delta}. Local-to-zero inference (\code{"ltz"}) gives the direct effect a normal
+prior with mean zero and standard deviation \code{delta}, or the prior in \code{prior}
+(both from Conley, Hansen, and Rossi 2012). \code{"ar"} allows for the same direct
+effects as \code{"uci"}, but is based on the test of Anderson and Rubin (1949),
+which does not need a strong first stage. \code{"bpe"} estimates the direct effect
+from a subset of the data; see \code{\link[=bpe_design]{bpe_design()}}.
 
-\strong{Standard errors.} With \eqn{n} observations and \eqn{K} parameters,
-\code{"iid"} uses RSS/(n - K), \code{"hc1"} multiplies the robust covariance by
-n/(n - K), and \code{"cluster"} by G/(G - 1) (n - 1)/(n - K) with \eqn{G}
-clusters. \eqn{K} counts the coefficients and the fixed effects absorbed by
-demeaning, as fixest does by default: the levels of each fixed-effect
-dimension, less one for each dimension beyond the first. Under clustered
-errors a dimension nested in the clusters is not counted. spliv applies this
-rule to every dimension; fixest skips the check for other dimensions when the
-cluster variable is itself a fixed effect, so the two can differ in that
-case. Fixed-effect singletons are kept (fixest drops them by default); they
-leave the estimates unchanged and make HC1 and cluster standard errors
-marginally larger. Conley standard errors (see \code{\link[=spliv_conley]{spliv_conley()}}) have no
-small-sample correction. Critical values are normal.
+\code{delta} is the direct effect of a one-standard-deviation change in the
+instrument, net of controls and fixed effects, in units of the outcome. With
+\code{delta = 0}, the results are those of 2SLS.
 
-\strong{First stage.} UCI and LTZ fits report \code{fit$first_stage}, the F
-statistic for the excluded instruments in each treatment's first stage,
-computed with the fit's variance. Below 10, spliv warns: UCI and LTZ
-intervals assume a strong first stage, while the Anderson-Rubin test in
-\code{\link[=spliv_ri]{spliv_ri()}} does not.
-
-\code{spliv} implements patterned sensitivity analysis for exclusion violations in
-IV designs with fixed effects or other residualization steps. Researchers can
-supply a theoretically motivated \code{spliv_pattern()} object to specify where
-direct effects of an instrument are expected to be larger or smaller, and the
-package then scales LTZ/UCI sensitivity along that pattern.
-
-The package does not estimate an unrestricted direct-effect field. Instead,
-researchers supply a structured pattern and ask whether conclusions survive
-direct effects scaled along that pattern.
-
-In applied work, users should usually vary \code{delta} over a range with
-\code{spliv_sensitivity_path()} rather than report one arbitrary sensitivity
-value.
-
-Patterned sensitivity currently supports one endogenous treatment, one
-excluded instrument, and one researcher-specified pattern at a time.
-
-Confirmatory BPE is not a subgroup-search procedure. The researcher
-supplies a pre-specified \code{bpe_design()} object with a substantive rationale
-and a transportability rationale. The joint BPE model is
-\deqn{y = \beta x + \gamma z + \textrm{nuisance} + u, \quad
-      x = \pi_S z + \kappa\, z\, 1[\textrm{outside } S] + \textrm{nuisance} + v,}
-with \eqn{z\, 1[\textrm{outside } S]} as the excluded instrument and
-\eqn{z} as a control. It identifies \eqn{\beta} when the first stage
-differs between the subset and the rest of the sample
-(\eqn{\kappa \neq 0}). It does not require a zero first stage in the
-subset; when \eqn{\pi_S = 0} it targets the same parameter as the earlier
-plug-in BPE. Its identifying assumption is that the direct effect
-\eqn{\gamma} is the same inside and outside the subset. When
-\eqn{\pi_S \neq 0}, it also assumes that \eqn{\beta} is the same
-inside and outside the subset; with different effects the estimator returns
-\eqn{(\beta_{out}\pi_{out} - \beta_S\pi_S)/(\pi_{out} - \pi_S)}, which
-puts negative weight on the subset. When \eqn{\pi_S = 0}, it estimates the
-effect outside the subset. With
-\code{method = "uci"} or \code{"ltz"}, the model adds
-\eqn{\theta\, d\, \tilde z\, 1[\textrm{outside } S] / \sigma_{\tilde z}},
-where \eqn{\tilde z} is the residualized instrument, \eqn{d} is the
-optional \code{violation_pattern} (normalized among units outside the subset),
-and \code{delta} bounds \eqn{|\theta|}.
-
-\code{fit$bpe_diagnostics} reports the subset and outside first stages, the
-first-stage F statistic for their difference, an Anderson-Rubin interval for
-the treatment effect (robust to a weak difference, and possibly unbounded),
-the subset's first stage as a share of the full-sample first stage, and the
-full-sample IV estimate. Eligibility depends on the pre-specification
-checks, subset and outside sizes, cluster counts, and residual instrument
-variation, not on the F statistic.
+Several instruments each get their own direct effect. Patterns need a model
+with one treatment, and \code{"ar"} one with a single treatment and instrument.
 }
 \examples{
 set.seed(1)
-d <- data.frame(y = rnorm(60), x = rnorm(60), z = rnorm(60), w = rnorm(60))
-fit <- spliv(y ~ x + w | z + w, d)
-fit$estimates
+d <- data.frame(unit = rep(1:50, each = 6), year = rep(1:6, 50), z = rnorm(300))
+d$x <- d$z + rnorm(300)
+d$y <- d$x + rnorm(300)
+d$distance <- d$unit / 50
+
+spliv(y ~ x | z, d, fe = ~ unit + year, vcov = "cluster", cluster = ~ unit, delta = 0.1)
+
+remote <- spliv_pattern("Remote units", ~ distance)
+spliv(y ~ x | z, d, fe = ~ unit + year, delta = 0.1, violation_pattern = remote)
+spliv(y ~ x | z, d, fe = ~ unit + year, method = "ar", delta = 0.1, violation_pattern = remote)
+}
+\references{
+Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a
+single equation in a complete system of stochastic equations. \emph{Annals of
+Mathematical Statistics}, 20(1), 46--63.
+
+Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous.
+\emph{Review of Economics and Statistics}, 94(1), 260--272.
 }
