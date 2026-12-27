@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,23 +36,7 @@
     </div>
 
     <div class="section level2">
-      <h2 id="get-started">Get started<a class="anchor" aria-label="anchor" href="#get-started"></a></h2>
-
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="spliv-package.html">spliv-package</a></code>
-
-        </dt>
-        <dd>spliv: Patterned Sensitivity Analysis for IV</dd>
-      </dl></div><div class="section level2">
-      <h2 id="main-estimation">Main estimation<a class="anchor" aria-label="anchor" href="#main-estimation"></a></h2>
+      <h2 id="estimates">Estimates<a class="anchor" aria-label="anchor" href="#estimates"></a></h2>
 
 
 
@@ -66,9 +50,9 @@
           <code><a href="spliv.html">spliv()</a></code>
 
         </dt>
-        <dd>Patterned Sensitivity Analysis for Plausibly Exogenous IV</dd>
+        <dd>Instrumental-variables estimates when the instrument may affect the outcome directly</dd>
       </dl></div><div class="section level2">
-      <h2 id="pattern-definition">Pattern definition<a class="anchor" aria-label="anchor" href="#pattern-definition"></a></h2>
+      <h2 id="direct-effects">Direct effects<a class="anchor" aria-label="anchor" href="#direct-effects"></a></h2>
 
 
 
@@ -82,16 +66,23 @@
           <code><a href="spliv_pattern.html">spliv_pattern()</a></code>
 
         </dt>
-        <dd>Create a Patterned Exclusion-Violation Object</dd>
+        <dd>Where and when the instrument may affect the outcome directly</dd>
 
         <dt>
 
-          <code><a href="spliv_eval_pattern.html">spliv_eval_pattern()</a></code>
+          <code><a href="spliv_spillover.html">spliv_spillover()</a></code>
 
         </dt>
-        <dd>Evaluate a Direct-Effect Pattern</dd>
+        <dd>Spillovers of the instrument from nearby places</dd>
+
+        <dt>
+
+          <code><a href="bpe_design.html">bpe_design()</a></code>
+
+        </dt>
+        <dd>Estimate the direct effect from a subset with a different first stage</dd>
       </dl></div><div class="section level2">
-      <h2 id="sensitivity-paths-surfaces-and-tipping-points">Sensitivity paths, surfaces, and tipping points<a class="anchor" aria-label="anchor" href="#sensitivity-paths-surfaces-and-tipping-points"></a></h2>
+      <h2 id="sensitivity">Sensitivity<a class="anchor" aria-label="anchor" href="#sensitivity"></a></h2>
 
 
 
@@ -102,33 +93,26 @@
 
       <dl><dt>
 
-          <code><a href="spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code>
+          <code><a href="spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code> <code><a href="spliv_sensitivity_path.html">plot(<i>&lt;spliv_sensitivity_path&gt;</i>)</a></code>
 
         </dt>
-        <dd>Sensitivity Path over Delta Grid</dd>
+        <dd>How the result changes as the direct effect grows</dd>
 
         <dt>
 
           <code><a href="spliv_tipping_point.html">spliv_tipping_point()</a></code>
 
         </dt>
-        <dd>Extract Tipping-Point Delta from a Sensitivity Path</dd>
+        <dd>The direct effect that overturns a result</dd>
 
         <dt>
 
-          <code><a href="spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code>
+          <code><a href="spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code> <code><a href="spliv_sensitivity_surface.html">plot(<i>&lt;spliv_surface&gt;</i>)</a></code>
 
         </dt>
-        <dd>Two-Dimensional Sensitivity Surface</dd>
-
-        <dt>
-
-          <code><a href="plot.spliv_surface.html">plot(<i>&lt;spliv_surface&gt;</i>)</a></code>
-
-        </dt>
-        <dd>Contour Plot of a Sensitivity Surface</dd>
+        <dd>Sensitivity to two features of the direct effect at once</dd>
       </dl></div><div class="section level2">
-      <h2 id="inference">Inference<a class="anchor" aria-label="anchor" href="#inference"></a></h2>
+      <h2 id="standard-errors-and-inference">Standard errors and inference<a class="anchor" aria-label="anchor" href="#standard-errors-and-inference"></a></h2>
 
 
 
@@ -142,127 +126,14 @@
           <code><a href="spliv_conley.html">spliv_conley()</a></code>
 
         </dt>
-        <dd>Conley Spatial and Serial Covariance</dd>
+        <dd>Conley standard errors</dd>
 
         <dt>
 
           <code><a href="spliv_ri.html">spliv_ri()</a></code>
 
         </dt>
-        <dd>Randomization Inference by Shuffling the Instrument</dd>
-      </dl></div><div class="section level2">
-      <h2 id="confirmatory-bpe">Confirmatory BPE<a class="anchor" aria-label="anchor" href="#confirmatory-bpe"></a></h2>
-
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="bpe_design.html">bpe_design()</a></code>
-
-        </dt>
-        <dd>Create a Confirmatory BPE Design Object</dd>
-
-        <dt>
-
-          <code><a href="bpe_eval_subset.html">bpe_eval_subset()</a></code>
-
-        </dt>
-        <dd>Evaluate a Confirmatory BPE Subset</dd>
-
-        <dt>
-
-          <code><a href="bpe_validate_design.html">bpe_validate_design()</a></code>
-
-        </dt>
-        <dd>Validate a Confirmatory BPE Design</dd>
-      </dl></div><div class="section level2">
-      <h2 id="exploratory-diagnostics">Exploratory diagnostics<a class="anchor" aria-label="anchor" href="#exploratory-diagnostics"></a></h2>
-
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="bpe_explore_subsets.html">bpe_explore_subsets()</a></code>
-
-        </dt>
-        <dd>Explore Candidate BPE Subsets</dd>
-      </dl></div><div class="section level2">
-      <h2 id="advanced-low-level-interface">Advanced low-level interface<a class="anchor" aria-label="anchor" href="#advanced-low-level-interface"></a></h2>
-
-      <div class="section-desc"><p>Lower-level interfaces retained for custom workflows. Ordinary users should normally prefer <code><a href="../reference/spliv.html">spliv()</a></code> and <code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code>.</p></div>
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="sp_ltz.html">sp_ltz()</a></code>
-
-        </dt>
-        <dd>Local-to-Zero Inference for Plausibly Exogenous IV</dd>
-
-        <dt>
-
-          <code><a href="sp_uci.html">sp_uci()</a></code>
-
-        </dt>
-        <dd>Union of Confidence Intervals for Plausibly Exogenous IV</dd>
-
-        <dt>
-
-          <code><a href="sp_prior_ltz.html">sp_prior_ltz()</a></code>
-
-        </dt>
-        <dd>Build LTZ Prior Matrices for Chosen Instruments</dd>
-
-        <dt>
-
-          <code><a href="sp_sensitivity_ltz_normal.html">sp_sensitivity_ltz_normal()</a></code>
-
-        </dt>
-        <dd>LTZ Sensitivity over Delta Grid</dd>
-
-        <dt>
-
-          <code><a href="sp_sensitivity_uci_support.html">sp_sensitivity_uci_support()</a></code>
-
-        </dt>
-        <dd>UCI Sensitivity over Delta Grid</dd>
-
-        <dt>
-
-          <code><a href="sp_sensitivity_ltz_uniform01_as_normal.html">sp_sensitivity_ltz_uniform01_as_normal()</a></code>
-
-        </dt>
-        <dd>LTZ Sensitivity with Normal Approximation to U(0, delta)</dd>
-      </dl></div><div class="section level2">
-      <h2 id="plotting">Plotting<a class="anchor" aria-label="anchor" href="#plotting"></a></h2>
-
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="plot_sp_sensitivity.html">plot_sp_sensitivity()</a></code>
-
-        </dt>
-        <dd>Plot Patterned Sensitivity Output or a Fitted Object</dd>
+        <dd>Randomization inference that shuffles the instrument</dd>
       </dl></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

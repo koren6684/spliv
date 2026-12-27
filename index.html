@@ -10,8 +10,8 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Patterned Sensitivity Analysis for IV with Fixed Effects">
-<meta name="description" content="Patterned sensitivity analysis for instrumental-variables designs with fixed effects or other residualization steps. The package provides uniform Conley-style sensitivity as a baseline, researcher-specified direct-effect patterns, sensitivity paths, surfaces, and exact tipping points, confirmatory Beyond Plausibly Exogenous estimation with transport sensitivity, Conley spatial and serial standard errors, and randomization inference that shuffles the instrument across years or across units, within strata.">
-<meta property="og:description" content="Patterned sensitivity analysis for instrumental-variables designs with fixed effects or other residualization steps. The package provides uniform Conley-style sensitivity as a baseline, researcher-specified direct-effect patterns, sensitivity paths, surfaces, and exact tipping points, confirmatory Beyond Plausibly Exogenous estimation with transport sensitivity, Conley spatial and serial standard errors, and randomization inference that shuffles the instrument across years or across units, within strata.">
+<meta name="description" content="Sensitivity analysis for instrumental-variables designs in which the instrument may affect the outcome directly. The direct effect can be the same for all observations, follow a pattern across places and periods, or come from nearby places. The package calculates how far such a violation shifts the estimate and how large it must be to overturn the result, following Conley, Hansen, and Rossi (2012) &lt;doi:10.1162/REST_a_00139&gt;. It supports fixed effects, clustered and Conley standard errors, Anderson-Rubin tests for weak instruments, randomization inference, and estimation of the direct effect from a subset of the data.">
+<meta property="og:description" content="Sensitivity analysis for instrumental-variables designs in which the instrument may affect the outcome directly. The direct effect can be the same for all observations, follow a pattern across places and periods, or come from nearby places. The package calculates how far such a violation shifts the estimate and how large it must be to overturn the result, following Conley, Hansen, and Rossi (2012) &lt;doi:10.1162/REST_a_00139&gt;. It supports fixed effects, clustered and Conley standard errors, Anderson-Rubin tests for weak instruments, randomization inference, and estimation of the direct effect from a subset of the data.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,207 +54,145 @@
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header"><h1 id="spliv">spliv<a class="anchor" aria-label="anchor" href="#spliv"></a>
 </h1></div>
-<p><a href="https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a> <a href="https://lifecycle.r-lib.org/articles/stages.html#experimental" class="external-link"><img src="https://img.shields.io/badge/lifecycle-experimental-orange.svg" alt="Lifecycle: experimental"></a></p>
-<p><code>spliv</code> provides sensitivity analysis for instrumental-variables (IV) designs when exclusion may fail in structured ways. It supports uniform uncertainty intervals, researcher-specified direct-effect patterns, sensitivity paths and tipping points, and confirmatory Beyond Plausibly Exogenous (BPE) designs based on a pre-specified instrument-inactive subset. The package does not search for an unrestricted direct-effect field: patterns and BPE designs must be justified by the researcher.</p>
+<!-- badges: start -->
+
+<p>Sensitivity analysis for instrumental variables in panels of places and periods.</p>
+<div class="section level2">
+<h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
+</h2>
+<p>Instrumental-variables estimates assume that the instrument affects the outcome only through the treatment. <code>spliv</code> shows how a result changes when the instrument may also affect the outcome directly, and how large this direct effect must be to overturn the result. The direct effect can be</p>
+<ul>
+<li>the same for all observations, as in Conley, Hansen, and Rossi (2012),</li>
+<li>larger in some places or periods than in others, or</li>
+<li>the result of a spillover from nearby places.</li>
+</ul>
+<p>The <em>effective weight</em> compares these cases. It states how far a violation in a given location shifts the estimate, relative to a violation of the same average size that is spread evenly. It does not depend on the outcome, so it can be calculated at the beginning of a study.</p>
+</div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install the released package from CRAN:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"spliv"</span><span class="op">)</span></span></code></pre></div>
-<p>Install the development version from GitHub when you need unreleased changes:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"koren6684/spliv"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="co"># From CRAN</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"spliv"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Development version</span></span>
+<span><span class="co"># install.packages("remotes")</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"koren6684/spliv"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="a-small-synthetic-example">A small synthetic example<a class="anchor" aria-label="anchor" href="#a-small-synthetic-example"></a>
+<h2 id="usage">Usage<a class="anchor" aria-label="anchor" href="#usage"></a>
 </h2>
-<p>The examples below are self-contained and use no empirical or restricted data.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<p>The data are simulated: 100 districts over 10 years, where rainfall (<code>z</code>) is an instrument for income (<code>x</code>) and varies more in the north.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://koren6684.github.io/spliv/">spliv</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
-<span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">240</span></span>
-<span><span class="va">z</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">w</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">exposure</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">pnorm</a></span><span class="op">(</span><span class="va">w</span><span class="op">)</span></span>
-<span><span class="va">inactive</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span> <span class="op">&lt;=</span> <span class="va">n</span> <span class="op">/</span> <span class="fl">2</span></span>
-<span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">inactive</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span> <span class="op">*</span> <span class="va">z</span> <span class="op">+</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="va">w</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fl">1.2</span> <span class="op">*</span> <span class="va">x</span> <span class="op">+</span> <span class="fl">0.25</span> <span class="op">*</span> <span class="va">w</span> <span class="op">+</span> <span class="fl">0.15</span> <span class="op">*</span> <span class="va">exposure</span> <span class="op">*</span> <span class="va">z</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>district <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">100</span>, year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2010</span><span class="op">)</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">north</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">$</span><span class="va">district</span> <span class="op">&gt;</span> <span class="fl">70</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">z</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1000</span>, sd <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">north</span>, <span class="fl">2</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">shock</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1000</span><span class="op">)</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">$</span><span class="va">z</span> <span class="op">+</span> <span class="va">shock</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1000</span><span class="op">)</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="va">shock</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1000</span><span class="op">)</span></span></code></pre></div>
+<p>How large must a direct effect be to overturn the result, if it is the same everywhere, and if it is confined to the north?</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">pattern</span> <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="reference/spliv_sensitivity_path.html">spliv_sensitivity_path</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">d</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">district</span> <span class="op">+</span> <span class="va">year</span>,</span>
+<span>                         vcov <span class="op">=</span> <span class="st">"cluster"</span>, cluster <span class="op">=</span> <span class="op">~</span> <span class="va">district</span>,</span>
+<span>                         violation_pattern <span class="op">=</span> <span class="va">pattern</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">north</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_pattern.html">spliv_pattern</a></span><span class="op">(</span><span class="st">"North"</span>, <span class="op">~</span> <span class="va">north</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">y</span>, <span class="va">x</span>, <span class="va">z</span>, <span class="va">w</span>, <span class="va">exposure</span>, <span class="va">inactive</span><span class="op">)</span></span>
-<span><span class="va">f</span> <span class="op">&lt;-</span> <span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="va">w</span> <span class="op">|</span> <span class="va">z</span> <span class="op">+</span> <span class="va">w</span></span></code></pre></div>
-<div class="section level3">
-<h3 id="baseline-iv-estimate">Baseline IV estimate<a class="anchor" aria-label="anchor" href="#baseline-iv-estimate"></a>
-</h3>
-<p>With no method or bound supplied, <code><a href="reference/spliv.html">spliv()</a></code> uses UCI at <code>delta = 0</code> and reproduces the conventional IV confidence interval under strict exclusion.</p>
+<span><span class="fu"><a href="reference/spliv_tipping_point.html">spliv_tipping_point</a></span><span class="op">(</span><span class="fu">path</span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;         x </span></span>
+<span><span class="co">#&gt; 0.5315394 </span></span>
+<span></span>
+<span><span class="fu"><a href="reference/spliv_tipping_point.html">spliv_tipping_point</a></span><span class="op">(</span><span class="fu">path</span><span class="op">(</span><span class="va">north</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;         x </span></span>
+<span><span class="co">#&gt; 0.2337089 </span></span></code></pre></div>
+<p>A violation in the north has an effective weight of 2.1 and overturns the result at a smaller average size. <code>delta</code> is this average size: the direct effect of a one-standard-deviation change in the instrument.</p>
+<p><code>method = "ar"</code> allows for the same direct effects, but uses the Anderson-Rubin test, which remains valid when the instrument is weak.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">baseline</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>,</span>
-<span>  <span class="va">d</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">baseline</span><span class="op">$</span><span class="va">estimates</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="uniform-uci-sensitivity">Uniform UCI sensitivity<a class="anchor" aria-label="anchor" href="#uniform-uci-sensitivity"></a>
-</h3>
-<p>Union-of-confidence-intervals (UCI) sensitivity allows the excluded instrument’s direct effect to vary over a bounded interval. On the default scale, <code>delta</code> is an outcome-unit direct effect for a one-residual-SD shift in the instrument. With several excluded instruments, <code>delta</code> relaxes each of them.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">uniform</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>,</span>
-<span>  <span class="va">d</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"uci"</span>,</span>
-<span>  delta <span class="op">=</span> <span class="fl">0.20</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span>,</span>
-<span>  grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>steps <span class="op">=</span> <span class="fl">11</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">uniform</span><span class="op">$</span><span class="va">estimates</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="patterned-uci-and-ltz-sensitivity">Patterned UCI and LTZ sensitivity<a class="anchor" aria-label="anchor" href="#patterned-uci-and-ltz-sensitivity"></a>
-</h3>
-<p>Use a theory-motivated <code><a href="reference/spliv_pattern.html">spliv_pattern()</a></code> to allow the possible direct effect to vary with an observed exposure. The package supports both bounded UCI and local-to-zero (LTZ) sensitivity.</p>
-<p>Every patterned fit reports the pattern’s effective weight: how much the pattern moves the estimate relative to a uniform direct effect of the same <code>delta</code>. With one instrument, a pattern with effective weight <code>w</code> moves the estimate as much as a uniform direct effect of <code>w * delta</code>, so patterned tipping points are close to the uniform tipping point divided by <code>w</code> (the standard errors differ, so the intervals are not identical). Under the default <code>normalize = "mean_abs"</code>, <code>delta</code> is the average direct effect; under <code>normalize = "max_abs"</code>, it is the direct effect where the pattern peaks and <code>w</code> can be small; <code>normalize = "effective"</code> sets <code>w = 1</code>.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pattern</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_pattern.html">spliv_pattern</a></span><span class="op">(</span></span>
-<span>  name <span class="op">=</span> <span class="st">"Exposure pattern"</span>,</span>
-<span>  pattern <span class="op">=</span> <span class="op">~</span> <span class="va">exposure</span>,</span>
-<span>  rationale <span class="op">=</span> <span class="st">"The alternative channel is expected to be stronger at higher exposure."</span>,</span>
-<span>  variables_used <span class="op">=</span> <span class="st">"exposure"</span>,</span>
-<span>  pattern_type <span class="op">=</span> <span class="st">"theory_defined"</span>,</span>
-<span>  normalize <span class="op">=</span> <span class="st">"mean_abs"</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">patterned_uci</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>,</span>
-<span>  <span class="va">d</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"uci"</span>,</span>
-<span>  delta <span class="op">=</span> <span class="fl">0.20</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span>,</span>
-<span>  violation_pattern <span class="op">=</span> <span class="va">pattern</span>,</span>
-<span>  grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>steps <span class="op">=</span> <span class="fl">11</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">patterned_ltz</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>,</span>
-<span>  <span class="va">d</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"ltz"</span>,</span>
-<span>  delta <span class="op">=</span> <span class="fl">0.20</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span>,</span>
-<span>  violation_pattern <span class="op">=</span> <span class="va">pattern</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">patterned_uci</span><span class="op">$</span><span class="va">estimates</span></span>
-<span><span class="va">patterned_ltz</span><span class="op">$</span><span class="va">estimates</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="sensitivity-paths-and-tipping-points">Sensitivity paths and tipping points<a class="anchor" aria-label="anchor" href="#sensitivity-paths-and-tipping-points"></a>
-</h3>
-<p>Sensitivity paths report how the estimated interval changes over a pre-specified range of direct-effect magnitudes. The tipping point is the smallest direct effect at which the interval includes zero. <code><a href="reference/spliv_tipping_point.html">spliv_tipping_point()</a></code> solves for it exactly; <code>type = "grid"</code> returns the first grid value instead. Divide by <code>attr(path, "residual_outcome_sd")</code> to report it as a share of the outcome’s residual standard deviation.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_sensitivity_path.html">spliv_sensitivity_path</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>,</span>
-<span>  <span class="va">d</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"uci"</span>,</span>
-<span>  delta_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0.30</span>, by <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span>,</span>
-<span>  violation_pattern <span class="op">=</span> <span class="va">pattern</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/spliv_tipping_point.html">spliv_tipping_point</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">path</span>, term <span class="op">=</span> <span class="st">"x"</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="two-dimensional-sensitivity-surfaces">Two-dimensional sensitivity surfaces<a class="anchor" aria-label="anchor" href="#two-dimensional-sensitivity-surfaces"></a>
-</h3>
-<p><code><a href="reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code> computes the interval over two sensitivity parameters at once. With UCI, the axes are <code>delta</code> and a parameter of a family of violation patterns, such as how sharply the direct effect rises with exposure or how far a spatial spillover reaches. With LTZ, the axes are the prior mean and SD of the direct effect. <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> draws the interval bound nearest zero, with the exact frontier where the interval first includes zero, as a ggplot object when ggplot2 is installed.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">steepness</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="reference/spliv_pattern.html">spliv_pattern</a></span><span class="op">(</span></span>
-<span>  <span class="op">~</span> <span class="va">exposure</span><span class="op">^</span><span class="va">k</span>,</span>
-<span>  name <span class="op">=</span> <span class="st">"Exposure pattern"</span>,</span>
-<span>  rationale <span class="op">=</span> <span class="st">"The alternative channel is stronger at higher exposure."</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">surface</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface</a></span><span class="op">(</span></span>
-<span>  <span class="va">f</span>, <span class="va">d</span>,</span>
-<span>  method <span class="op">=</span> <span class="st">"uci"</span>,</span>
-<span>  delta_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0.6</span>, by <span class="op">=</span> <span class="fl">0.02</span><span class="op">)</span>,</span>
-<span>  pattern <span class="op">=</span> <span class="va">steepness</span>,</span>
-<span>  pattern_values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">4</span><span class="op">)</span>,</span>
-<span>  pattern_label <span class="op">=</span> <span class="st">"Exponent on exposure"</span>,</span>
-<span>  vcov <span class="op">=</span> <span class="st">"hc1"</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">surface</span>, <span class="st">"frontier"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">surface</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="conley-standard-errors-and-randomization-inference">Conley standard errors and randomization inference<a class="anchor" aria-label="anchor" href="#conley-standard-errors-and-randomization-inference"></a>
-</h3>
-<p>For spatial panels, <code><a href="reference/spliv_conley.html">spliv_conley()</a></code> allows scores to be correlated across units within a distance cutoff in the same period and within a unit across periods (Conley 1999; Hsiang 2010). It can be passed as <code>vcov</code> to <code><a href="reference/spliv.html">spliv()</a></code>, <code><a href="reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code>, <code><a href="reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code>, and <code><a href="reference/spliv_ri.html">spliv_ri()</a></code>. <code><a href="reference/spliv.html">spliv()</a></code> and the sensitivity functions accept it with BPE designs; <code><a href="reference/spliv_ri.html">spliv_ri()</a></code> does not support BPE designs.</p>
-<p><code><a href="reference/spliv_ri.html">spliv_ri()</a></code> tests the treatment effect by shuffling the instrument: whole years across all units (<code>scheme = "years"</code>), which keeps each year’s spatial pattern, or units’ instrument series across units (<code>scheme = "units"</code>), for instruments assigned to states or other clusters. <code>strata</code> keeps the shuffle within groups such as regions. The statistic is the studentized Anderson-Rubin statistic, so the test does not depend on instrument strength, and <code>delta</code> allows a bounded direct effect as in UCI.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">7</span><span class="op">)</span></span>
-<span><span class="va">cells</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">150</span>, lat <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="fl">150</span>, <span class="op">-</span><span class="fl">5</span>, <span class="fl">5</span><span class="op">)</span>, lon <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="fl">150</span>, <span class="fl">30</span>, <span class="fl">40</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/merge.html" class="external-link">merge</a></span><span class="op">(</span><span class="va">cells</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2010</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">shock</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span></span>
-<span><span class="va">p</span><span class="op">$</span><span class="va">z</span> <span class="op">&lt;-</span> <span class="va">shock</span><span class="op">[</span><span class="va">p</span><span class="op">$</span><span class="va">year</span> <span class="op">-</span> <span class="fl">2000</span><span class="op">]</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">cos</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">lat</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
-<span><span class="va">p</span><span class="op">$</span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="va">p</span><span class="op">$</span><span class="va">z</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">p</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">p</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">cv</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_conley.html">spliv_conley</a></span><span class="op">(</span><span class="op">~</span> <span class="va">lat</span>, <span class="op">~</span> <span class="va">lon</span>, cutoff <span class="op">=</span> <span class="fl">300</span>, unit <span class="op">=</span> <span class="op">~</span> <span class="va">id</span>, time <span class="op">=</span> <span class="op">~</span> <span class="va">year</span>, lag <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">p</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">id</span> <span class="op">+</span> <span class="va">year</span>, vcov <span class="op">=</span> <span class="va">cv</span>, method <span class="op">=</span> <span class="st">"ltz"</span>, delta <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">$</span><span class="va">estimates</span></span>
-<span></span>
-<span><span class="fu"><a href="reference/spliv_ri.html">spliv_ri</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">p</span>, unit <span class="op">=</span> <span class="op">~</span> <span class="va">id</span>, time <span class="op">=</span> <span class="op">~</span> <span class="va">year</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">id</span> <span class="op">+</span> <span class="va">year</span>,</span>
-<span>         vcov <span class="op">=</span> <span class="va">cv</span>, draws <span class="op">=</span> <span class="fl">499</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="confirmatory-bpe">Confirmatory BPE<a class="anchor" aria-label="anchor" href="#confirmatory-bpe"></a>
-</h3>
-<p>A Beyond Plausibly Exogenous (BPE) design uses a pre-specified, outcome-independent subset where theory says the instrument should not move the treatment. <code><a href="reference/spliv.html">spliv()</a></code> fits it as one model: the instrument enters the outcome equation as a control, its interaction with membership outside the subset is the excluded instrument, and the treatment effect is identified by the difference between the subset’s first stage and the rest of the sample’s. The subset’s first stage does not have to be zero. The identifying assumption is transport: the instrument’s direct effect is the same inside and outside the subset. When the subset’s first stage is not zero, it also assumes the treatment effect is the same inside and outside the subset. By default, fixed effects, controls, and the intercept are estimated separately inside and outside the subset (<code>bpe_nuisance = "by_subset"</code>).</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/bpe_design.html">bpe_design</a></span><span class="op">(</span></span>
-<span>  name <span class="op">=</span> <span class="st">"Theory-defined inactive subset"</span>,</span>
-<span>  subset <span class="op">=</span> <span class="op">~</span> <span class="va">inactive</span>,</span>
-<span>  rationale <span class="op">=</span> <span class="st">"The treatment channel is absent in the inactive subset."</span>,</span>
-<span>  variables_used <span class="op">=</span> <span class="st">"inactive"</span>,</span>
-<span>  subset_type <span class="op">=</span> <span class="st">"theory_defined"</span>,</span>
-<span>  pre_specified <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  transportability_rationale <span class="op">=</span> <span class="st">"The instrument's direct effect is the same in both subsets."</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># The example data have 120 observations per subset; the default floor is 200.</span></span>
-<span><span class="va">bpe_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span><span class="va">f</span>, <span class="va">d</span>, method <span class="op">=</span> <span class="st">"bpe"</span>, bpe_design <span class="op">=</span> <span class="va">design</span>, vcov <span class="op">=</span> <span class="st">"hc1"</span>,</span>
-<span>                 bpe_min_n_S <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span>
-<span><span class="va">bpe_fit</span></span></code></pre></div>
-<p>The printed fit reports the first stage inside and outside the subset, the F statistic for their difference, and an Anderson-Rubin interval for the treatment effect that stays valid when the difference is weak (it can be unbounded). Eligibility depends on the design record, subset sizes, cluster counts, and residual instrument variation, not on the F statistic. <code><a href="reference/bpe_validate_design.html">bpe_validate_design()</a></code> returns the same diagnostics without the final fit.</p>
-<p>To bound violations of transport, pass the design to UCI or LTZ. <code>delta</code> then bounds how much larger the direct effect may be outside the subset than inside it, per residual SD of the instrument; a <code>violation_pattern</code> shapes that difference and is normalized among units outside the subset. Paths and tipping points work the same way:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">transport</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/spliv_sensitivity_path.html">spliv_sensitivity_path</a></span><span class="op">(</span><span class="va">f</span>, <span class="va">d</span>, method <span class="op">=</span> <span class="st">"uci"</span>, bpe_design <span class="op">=</span> <span class="va">design</span>,</span>
-<span>                                    delta_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0.5</span>, by <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span>,</span>
-<span>                                    vcov <span class="op">=</span> <span class="st">"hc1"</span>, bpe_min_n_S <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/spliv_tipping_point.html">spliv_tipping_point</a></span><span class="op">(</span><span class="va">transport</span><span class="op">)</span></span></code></pre></div>
-<p><code><a href="reference/bpe_explore_subsets.html">bpe_explore_subsets()</a></code> is an exploratory diagnostic. Searching across subgroups and reporting the first passing rule is <strong>not</strong> confirmatory BPE; confirmatory BPE requires a pre-specified <code><a href="reference/bpe_design.html">bpe_design()</a></code> with a substantive rationale and transportability statement.</p>
-</div>
+<code class="sourceCode R"><span><span class="fu"><a href="reference/spliv.html">spliv</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">|</span> <span class="va">z</span>, <span class="va">d</span>, fe <span class="op">=</span> <span class="op">~</span> <span class="va">district</span> <span class="op">+</span> <span class="va">year</span>, vcov <span class="op">=</span> <span class="st">"cluster"</span>, cluster <span class="op">=</span> <span class="op">~</span> <span class="va">district</span>,</span>
+<span>      method <span class="op">=</span> <span class="st">"ar"</span>, delta <span class="op">=</span> <span class="fl">0.1</span>, violation_pattern <span class="op">=</span> <span class="va">north</span><span class="op">)</span></span>
+<span><span class="co">#&gt; 2SLS with Anderson-Rubin intervals (1000 observations, clustered standard errors)</span></span>
+<span><span class="co">#&gt;   Direct effect: 0.1 per standard deviation of the instrument</span></span>
+<span><span class="co">#&gt;   Pattern: North, effective weight 2.123</span></span>
+<span><span class="co">#&gt;   First-stage F: 709.5</span></span>
+<span><span class="co">#&gt;</span></span>
+<span><span class="co">#&gt;  term estimate std.error conf.low conf.high</span></span>
+<span><span class="co">#&gt;     x   0.5069      0.04   0.2439    0.7382</span></span>
+<span><span class="co">#&gt;</span></span>
+<span><span class="co">#&gt;   Anderson-Rubin p-value for no effect: 2.151e-09</span></span></code></pre></div>
+<p>See <code><a href="articles/getting-started.html">vignette("getting-started", package = "spliv")</a></code> for spillovers, Conley standard errors, randomization inference, and estimates of the direct effect.</p>
 </div>
 <div class="section level2">
-<h2 id="advanced-low-level-interface">Advanced low-level interface<a class="anchor" aria-label="anchor" href="#advanced-low-level-interface"></a>
+<h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a>
 </h2>
-<p>Advanced users needing lower-level controls can consult the online reference documentation. Ordinary analyses should normally use the canonical workflow shown above.</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr>
+<th>Function</th>
+<th>Purpose</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="reference/spliv.html">spliv()</a></code></td>
+<td>Estimates and intervals that allow for a direct effect</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_pattern.html">spliv_pattern()</a></code></td>
+<td>Direct effects that differ between places or periods</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_spillover.html">spliv_spillover()</a></code></td>
+<td>Direct effects that come from nearby places</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code></td>
+<td>Intervals for a range of direct effects</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_tipping_point.html">spliv_tipping_point()</a></code></td>
+<td>The direct effect that overturns the result</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code></td>
+<td>Results for two features of the direct effect at once</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_conley.html">spliv_conley()</a></code></td>
+<td>Standard errors that allow for spatial and serial correlation</td>
+</tr>
+<tr>
+<td><code><a href="reference/spliv_ri.html">spliv_ri()</a></code></td>
+<td>Randomization inference that shuffles the instrument</td>
+</tr>
+<tr>
+<td><code><a href="reference/bpe_design.html">bpe_design()</a></code></td>
+<td>Estimates of the direct effect from a subset of the data</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div class="section level2">
-<h2 id="further-resources">Further resources<a class="anchor" aria-label="anchor" href="#further-resources"></a>
+<h2 id="getting-help">Getting help<a class="anchor" aria-label="anchor" href="#getting-help"></a>
 </h2>
-<ul>
-<li>Package website: <a href="https://koren6684.github.io/spliv/" class="uri">https://koren6684.github.io/spliv/</a>
-</li>
-<li>Reproducibility repository: <a href="https://github.com/koren6684/spliv-reproducibility" class="external-link uri">https://github.com/koren6684/spliv-reproducibility</a>
-</li>
-<li>Citation information: run <code>citation("spliv")</code> after installation.</li>
-</ul>
+<p>Please report problems at <a href="https://github.com/koren6684/spliv/issues" class="external-link uri">https://github.com/koren6684/spliv/issues</a>. To cite the package, see <code>citation("spliv")</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h2>
+<p>Anderson, T. W., and Rubin, H. (1949). Estimation of the parameters of a single equation in a complete system of stochastic equations. <em>Annals of Mathematical Statistics</em>, 20(1), 46-63.</p>
+<p>Conley, T. G., Hansen, C. B., and Rossi, P. E. (2012). Plausibly exogenous. <em>Review of Economics and Statistics</em>, 94(1), 260-272.</p>
+<p>van Kippersluis, H., and Rietveld, C. A. (2018). Beyond plausibly exogenous. <em>The Econometrics Journal</em>, 21(3), 316-331.</p>
+</div>
+<div class="section level2">
+<h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
+</h2>
+<p>GPL-3</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
@@ -288,7 +226,13 @@
 </ul>
 </div>
 
-
+<div class="dev-status">
+<h2 data-toc-skip>Dev status</h2>
+<ul class="list-unstyled">
+<li><a href="https://CRAN.R-project.org/package=spliv" class="external-link"><img src="https://www.r-pkg.org/badges/version/spliv" alt="CRAN status"></a></li>
+<li><a href="https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/koren6684/spliv/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
+</ul>
+</div>
 
   </aside>
 </div>

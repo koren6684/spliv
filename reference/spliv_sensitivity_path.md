@@ -1,11 +1,9 @@
-# Sensitivity Path over Delta Grid
+# How the result changes as the direct effect grows
 
-Runs [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md)
-repeatedly over a user-supplied `delta_grid` and returns a tidy
-sensitivity-path object. This is the recommended workflow for patterned
-or uniform sensitivity analysis: users should usually report how
-intervals change over a range of `delta` values rather than selecting
-one arbitrary sensitivity level.
+Computes the interval of
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) for a
+range of `delta` values, and the exact value at which it first includes
+zero.
 
 ## Usage
 
@@ -13,10 +11,23 @@ one arbitrary sensitivity level.
 spliv_sensitivity_path(
   formula,
   data,
-  method = c("uci", "ltz"),
+  fe = NULL,
+  vcov = "iid",
+  cluster = NULL,
+  method = c("uci", "ltz", "ar"),
   delta_grid = seq(0, 0.2, by = 0.01),
   violation_pattern = NULL,
-  stop_on_error = TRUE,
+  bpe_design = NULL,
+  scale_instrument = c("residual_sd", "none"),
+  level = 0.95
+)
+
+# S3 method for class 'spliv_sensitivity_path'
+plot(
+  x,
+  term = x$term[1],
+  xlab = expression(delta),
+  ylab = paste("Effect of", term),
   ...
 )
 ```
@@ -25,89 +36,98 @@ spliv_sensitivity_path(
 
 - formula:
 
-  IV formula `y ~ X | Z`.
+  `y ~ x + w | z + w`, where `x` is the treatment, `z` the instrument,
+  and `w` the controls, which belong on both sides.
 
 - data:
 
-  Data frame.
+  A data frame.
+
+- fe:
+
+  Fixed effects, as a one-sided formula such as `~ unit + year`. `a^b`
+  is the interaction of `a` and `b`.
+
+- vcov:
+
+  Standard errors: `"iid"`, `"hc1"`, `"cluster"`, or the result of
+  [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md).
+
+- cluster:
+
+  For `vcov = "cluster"`, a one-sided formula such as `~ unit` or a
+  vector with one value per row.
 
 - method:
 
-  One of `"uci"` or `"ltz"`. To trace the BPE transport assumption, pass
-  `bpe_design` (and optionally `violation_pattern`) through `...`;
-  `delta` then bounds how much larger the direct effect may be outside
-  the BPE subset than inside it.
+  `"uci"`, `"ltz"`, or `"ar"`.
 
 - delta_grid:
 
-  Non-negative sensitivity grid. For UCI, each value `d` implies theta
-  bounds `[-d, +d]`.
+  Values of `delta`.
 
 - violation_pattern:
 
-  Optional
+  A
   [`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md)
-  object. If omitted, the path uses a uniform direct-effect pattern.
+  or
+  [`spliv_spillover()`](https://koren6684.github.io/spliv/reference/spliv_spillover.md).
+  Without one, the direct effect is the same everywhere.
 
-- stop_on_error:
+- bpe_design:
 
-  Logical; if `TRUE` (default), stop on the first failed fit. If
-  `FALSE`, record `NA` rows and store the error message in the returned
-  `error` column.
+  A
+  [`bpe_design()`](https://koren6684.github.io/spliv/reference/bpe_design.md),
+  needed for `method = "bpe"`.
+
+- scale_instrument:
+
+  `"residual_sd"`, the default, or `"none"` to express `delta` per unit
+  of the instrument.
+
+- level:
+
+  Confidence level.
+
+- x:
+
+  The result of `spliv_sensitivity_path()`.
+
+- term:
+
+  The treatment to plot; the first one by default.
+
+- xlab, ylab:
+
+  Axis labels.
 
 - ...:
 
-  Additional named arguments passed through to
-  [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md),
-  such as `fe`, `vcov`, `cluster`, `scale_instrument`, or
-  `grid = list(level = 0.95)`.
+  Passed to [`plot()`](https://rdrr.io/r/graphics/plot.default.html).
 
 ## Value
 
-A data frame with class `c("spliv_sensitivity_path", "data.frame")`. The
-returned object includes path columns such as `delta`, `method`,
-`estimate`, `conf.low`, `conf.high`, `contains_zero`,
-`effective_weight`, and pattern metadata, plus attributes containing the
-original call, the supplied grid, grid and exact tipping points (see
-[`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)),
-and `residual_outcome_sd`, the standard deviation of the outcome after
-fixed effects and exogenous controls, for reporting `delta` as a share
-of the outcome's residual variation. The columns `conf_low` and
-`conf_high` duplicate `conf.low` and `conf.high` and will be removed in
-the next release.
+A data frame of class `spliv_sensitivity_path` with one row per
+treatment and value of `delta`. The attribute `residual_outcome_sd` is
+the standard deviation of the outcome net of controls and fixed effects,
+which can be used to report `delta` as a share of the variation in the
+outcome.
+
+## See also
+
+[`spliv_tipping_point()`](https://koren6684.github.io/spliv/reference/spliv_tipping_point.md)
 
 ## Examples
 
 ``` r
-set.seed(5)
-d <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80))
-p <- spliv_sensitivity_path(y ~ x | z, d, method = "uci",
-  delta_grid = c(0, 0.1), vcov = "hc1")
-#> Warning: Weak first stage: F = 0.611 for `x` (below 10). UCI and LTZ intervals assume a strong first stage; the Anderson-Rubin test in spliv_ri() does not.
-head(p)
-#>          term delta method  estimate    conf.low conf.high    conf_low
-#> 1 (Intercept)   0.0    uci  0.108665  -0.4663013 0.6836313  -0.4663013
-#> 2           x   0.0    uci -1.979595  -6.9028208 2.9436307  -6.9028208
-#> 3 (Intercept)   0.1    uci  0.108665  -0.6973215 1.0299906  -0.6973215
-#> 4           x   0.1    uci -1.979595 -10.4825196 4.4046121 -10.4825196
-#>   conf_high contains_zero          pattern_name pattern_type
-#> 1 0.6836313          TRUE Uniform direct effect      uniform
-#> 2 2.9436307          TRUE Uniform direct effect      uniform
-#> 3 1.0299906          TRUE Uniform direct effect      uniform
-#> 4 4.4046121          TRUE Uniform direct effect      uniform
-#>   violation_pattern_used effective_weight scale_instrument nobs se theta_min
-#> 1                  FALSE                1      residual_sd   80 NA       0.0
-#> 2                  FALSE                1      residual_sd   80 NA       0.0
-#> 3                  FALSE                1      residual_sd   80 NA      -0.1
-#> 4                  FALSE                1      residual_sd   80 NA      -0.1
-#>   theta_max baseline_estimate baseline_conf_low baseline_conf_high
-#> 1       0.0          0.108665        -0.4663013          0.6836313
-#> 2       0.0         -1.979595        -6.9028208          2.9436307
-#> 3       0.1          0.108665        -0.4663013          0.6836313
-#> 4       0.1         -1.979595        -6.9028208          2.9436307
-#>   crosses_baseline_sign significant_at_level error
-#> 1                  TRUE                FALSE  <NA>
-#> 2                  TRUE                FALSE  <NA>
-#> 3                  TRUE                FALSE  <NA>
-#> 4                  TRUE                FALSE  <NA>
+set.seed(1)
+d <- data.frame(z = rnorm(300), distance = runif(300))
+d$x <- d$z + rnorm(300)
+d$y <- d$x + rnorm(300)
+path <- spliv_sensitivity_path(y ~ x | z, d, delta_grid = seq(0, 1, 0.1),
+                               violation_pattern = spliv_pattern("Remote", ~ distance))
+spliv_tipping_point(path)
+#>         x 
+#> 0.7790354 
+plot(path)
 ```

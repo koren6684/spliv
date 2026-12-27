@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spliv</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -37,110 +37,57 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.3.2" id="spliv-032">spliv 0.3.2<a class="anchor" aria-label="anchor" href="#spliv-032"></a></h2>
-<p>This release fixes the remaining defects from the independent audit of 0.3.0, except the S3 methods and printing pass, which is planned for 0.4.0.</p>
+<h2 class="pkg-version" data-toc-text="0.4.0" id="spliv-040">spliv 0.4.0<a class="anchor" aria-label="anchor" href="#spliv-040"></a></h2>
+<p>This version is a rewrite with fewer functions. Estimates and intervals are the same as in 0.3.2, with the exceptions listed below.</p>
 <div class="section level3">
-<h3 id="changes-in-defaults-and-units-0-3-2">Changes in defaults and units<a class="anchor" aria-label="anchor" href="#changes-in-defaults-and-units-0-3-2"></a></h3>
+<h3 id="new-0-4-0">New<a class="anchor" aria-label="anchor" href="#new-0-4-0"></a></h3>
 <ul><li>
-<code><a href="../reference/spliv_conley.html">spliv_conley()</a></code> now uses the Bartlett kernel by default. The uniform kernel more often gives a covariance matrix that is not positive semidefinite. Use <code>kernel = "uniform"</code> for the earlier default.</li>
+<code><a href="../reference/spliv_spillover.html">spliv_spillover()</a></code> describes direct effects of the instrument that come from nearby places, by distance or through a matrix of exposures.</li>
+<li>Patterns work with several excluded instruments. Each instrument has a direct effect of its own size with the same pattern.</li>
 <li>
-<code>delta</code> now relaxes every excluded instrument, in UCI and LTZ, so results no longer depend on the order of the instruments. In 0.3.0 it relaxed only the first instrument listed, and LTZ with <code>delta</code> required one instrument. Use <code>grid$inst</code> to relax some instruments only.</li>
-<li>An explicit LTZ <code>prior</code> now covers the excluded instruments only, per residual SD of each instrument (raw with <code>scale_instrument = "none"</code>), as a patterned prior does; a scalar prior is accepted. A prior in the earlier layout (every column of Z, raw units) gives an error that explains the change; priors from the deprecated <code><a href="../reference/sp_prior_ltz.html">sp_prior_ltz()</a></code> still work.</li>
+<code>method = "ar"</code> in <code><a href="../reference/spliv.html">spliv()</a></code> and <code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code>: Anderson-Rubin tests, confidence sets and tipping points that allow for a direct effect and remain valid when the instrument is weak.</li>
 <li>
-<code>grid$gmin</code> and <code>grid$gmax</code> are now in the units of <code>delta</code> without a pattern as well as with one. <code>fit$grid$gamma_min</code> and <code>gamma_max</code> report the bounds on the raw coefficients.</li>
-<li>The instruments follow the outcome equation’s intercept, so <code>y ~ x - 1 | z</code> fits the same estimator as fixest and <code>AER::ivreg(y ~ x - 1 | z - 1)</code>. In 0.3.0 the intercept was added to the instruments only.</li>
+<code>spliv_conley(lag = Inf)</code> allows for any correlation over time within a unit.</li>
+<li>
+<code><a href="../reference/spliv.html">spliv()</a></code> reports the 2SLS estimate next to every interval.</li>
+<li>
+<code>level</code> is now an argument, and <code>delta</code> accepts a matrix with a lower and an upper bound for each instrument. These replace <code>grid</code>.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="fixes-0-3-2">Fixes<a class="anchor" aria-label="anchor" href="#fixes-0-3-2"></a></h3>
-<ul><li>Collinear controls are dropped with a warning, as in fixest; a collinear or absorbed treatment or excluded instrument is an error that names it, and an under-identified model (fewer excluded instruments than treatments) is an error. Constant and absorbed columns are detected with tolerances relative to each column’s scale, so a variable’s units no longer decide whether it is kept. In 0.3.0 small-scale regressors and absorbed treatments vanished from the output silently.</li>
-<li>
-<code>fe = ~ a^b</code> adds the interaction of <code>a</code> and <code>b</code> as one fixed effect.</li>
-<li>
-<code>fe_engine = "lfe"</code> accepts integer and character ids.</li>
-<li>A cluster vector with one value per row of <code>data</code> is handled like a cluster formula: rows with a missing id are dropped, and the ids follow the rows kept. <code>cluster</code> without <code>vcov = "cluster"</code> now warns.</li>
-<li>
-<code>grid$steps = 1</code> and <code>steps = 0</code> no longer give wrong intervals: the UCI grid always contains the corners of the violation box, and <code>steps</code> must be a positive whole number. <code>grid$level</code> must be between 0 and 1.</li>
-<li>UCI and LTZ fits report <code>fit$first_stage</code>, the first-stage F statistic with the fit’s variance, and warn when it is below 10.</li>
-<li>
-<code><a href="../reference/spliv_conley.html">spliv_conley()</a></code> errors when the kernel links nearly every pair of observations, which would shrink the standard errors toward zero as with a single cluster.</li>
-<li>
-<code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code> works with its default <code>method</code>, computes the UCI closed-form terms once per path instead of at every <code>delta</code>, and records why a row is missing in its <code>error</code> column.</li>
-<li>BPE: eligibility is enforced by surfaces and exact tipping points; subset formulas are evaluated where they were written, so a local variable works and a global one of the same name is no longer used; a logical subset vector lines up with <code>data</code> when rows are dropped; rows with a missing subset value are dropped instead of joining the comparison group; the interval for the subset’s first stage as a share of the full-sample first stage accounts for the uncertainty in both; and (nearly) equal first stages return the Anderson-Rubin set instead of a singular-matrix error.</li>
-<li>
-<code><a href="../reference/spliv.html">spliv()</a></code> validates the BPE thresholds; <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code> validates <code>draws</code> and <code>theta_points</code>, and with <code>delta &gt; 0</code> rechecks the p-value on a finer grid of direct effects at <code>beta0</code> and next to the edges of the set.</li>
-<li>
-<code><a href="../reference/bpe_explore_subsets.html">bpe_explore_subsets()</a></code> restores the global random-number state.</li>
-<li>
-<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows the number of observations, the standard errors, <code>delta</code> and the first-stage F, and, for <code>method = "bpe"</code> with <code>delta &gt; 0</code>, the prior on the transport violation.</li>
+<h3 id="changes-in-results-0-4-0">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-0-4-0"></a></h3>
+<ul><li>Intervals for patterns in models with several fixed effects now equal those from refitting the model without the direct effect. Before, the standard error did not account for the part of the direct effect that the fixed effects absorb. Tipping points change by less than one percent in typical panels.</li>
+<li>Results are reported for the treatments, and no longer for the controls.</li>
+<li>A BPE design needs one <code>rationale</code> and no minimum number of observations or clusters. The numbers of rows and the first stages are part of the result.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="documentation-0-3-2">Documentation<a class="anchor" aria-label="anchor" href="#documentation-0-3-2"></a></h3>
-<ul><li>
-<code><a href="../reference/spliv.html">?spliv</a></code> documents the prior layout and units, the grid units, the treatment of several instruments, the intercept rule, cluster inputs and the supported fixed-effect syntax.</li>
-<li>The effective weight of a pattern is described as moving the estimate as much as a uniform direct effect, not as an equivalence of intervals.</li>
-<li>DESCRIPTION and README describe both randomization schemes, and README no longer says that <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code> supports BPE designs.</li>
+<h3 id="removed-0-4-0">Removed<a class="anchor" aria-label="anchor" href="#removed-0-4-0"></a></h3>
+<ul><li>The functions deprecated in 0.3.0: <code>sp_uci()</code>, <code>sp_ltz()</code>, <code>sp_prior_ltz()</code>, <code>sp_sensitivity_uci_support()</code>, <code>sp_sensitivity_ltz_normal()</code>, <code>sp_sensitivity_ltz_uniform01_as_normal()</code>, and <code>plot_sp_sensitivity()</code>.</li>
+<li>
+<code>bpe_explore_subsets()</code>, <code>bpe_eval_subset()</code>, <code>bpe_validate_design()</code>, and <code>spliv_eval_pattern()</code>. <code>spliv(method = "bpe")</code> reports the diagnostics of a design.</li>
+<li>
+<code>fe_engine</code>; fixed effects are always removed with <code>fixest</code>.</li>
 </ul></div>
 </div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.2" id="spliv-032">spliv 0.3.2<a class="anchor" aria-label="anchor" href="#spliv-032"></a></h2>
+<ul><li>The default Conley kernel is Bartlett. <code>delta</code> relaxes every excluded instrument, and an LTZ <code>prior</code> covers the excluded instruments only, per standard deviation.</li>
+<li>Collinear controls are dropped with a warning; a collinear treatment or instrument is an error.</li>
+<li>A first-stage F statistic is part of every fit.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.1" id="spliv-031">spliv 0.3.1<a class="anchor" aria-label="anchor" href="#spliv-031"></a></h2>
-<p>This release fixes three defects found in an independent audit of 0.3.0. Each returned a wrong number without a warning.</p>
-<div class="section level3">
-<h3 id="changes-in-results-0-3-1">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-0-3-1"></a></h3>
-<ul><li>A transformed outcome is now fitted as written. In 0.3.0, <code>log(y) ~ x | z</code> silently fitted <code>y</code>, because the parser took the first variable on the left side. The left side is now evaluated (<code>log(y)</code>, <code>I(y^2)</code>, or a user function), and rows where it is not finite are dropped with a message.</li>
-<li>iid, HC1 and cluster standard errors now count the fixed effects absorbed by demeaning, as fixest does by default. In 0.3.0 they counted only the coefficients, so with two-way fixed effects and 4 periods iid and HC1 standard errors were about 14 percent too small. Under clustered errors a fixed-effect dimension nested in the clusters is not counted. The correction reaches every UCI and LTZ interval, sensitivity path, tipping point, surface, the BPE diagnostics and <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code>. Results now equal fixest’s defaults (with <code>fixef.rm = "none"</code>, since spliv keeps fixed-effect singletons); see “Standard errors” in <code><a href="../reference/spliv.html">?spliv</a></code>.</li>
-<li>With Conley standard errors, UCI and LTZ now use the same repaired covariance matrix. In 0.3.0 each repaired a different matrix when the Conley covariance was not positive semidefinite, so UCI at <code>delta = 0</code> and LTZ at a zero prior could disagree, and UCI could return a zero-width interval. UCI now repairs the full coefficient covariance at every value of the direct effect; when the joint score covariance is not positive semidefinite, UCI bounds, exact tipping points and surfaces are computed on a dense grid. Fits that need the repair now warn and record a note in <code>fit$warnings</code>.</li>
+<ul><li>Transformed outcomes such as <code>log(y)</code> are fitted as written. Before, <code>y</code> was fitted instead.</li>
+<li>Standard errors count the fixed effects, as in <code>fixest</code>.</li>
 </ul></div>
-<div class="section level3">
-<h3 id="other-changes-0-3-1">Other changes<a class="anchor" aria-label="anchor" href="#other-changes-0-3-1"></a></h3>
-<ul><li>The BPE design audit now recognizes every variable in a transformed outcome.</li>
-</ul></div>
-</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0" id="spliv-030">spliv 0.3.0<a class="anchor" aria-label="anchor" href="#spliv-030"></a></h2>
-<div class="section level3">
-<h3 id="changes-in-results-0-3-0">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-0-3-0"></a></h3>
 <ul><li>
-<code><a href="../reference/spliv_pattern.html">spliv_pattern()</a></code> now defaults to <code>normalize = "mean_abs"</code>, so <code>delta</code> is the average direct effect across the estimation sample. The previous default, <code>"max_abs"</code>, made <code>delta</code> the direct effect where the pattern peaks, which understates how small the average violation is for skewed patterns. Set <code>normalize = "max_abs"</code> to reproduce results from earlier versions.</li>
-<li>Patterned direct effects now multiply the instrument residualized on fixed effects and controls, the same residualization behind <code>scale_instrument = "residual_sd"</code>. Results no longer depend on the instrument’s location. Models with fixed effects and no other controls give the same results as before. Patterned results in models with controls change; for the treatment coefficient, a uniform pattern still reproduces the default analysis exactly.</li>
+<code><a href="../reference/spliv_pattern.html">spliv_pattern()</a></code> scales patterns by their average by default, so that <code>delta</code> is the average direct effect. Fits report the effective weight.</li>
 <li>
-<code><a href="../reference/spliv_tipping_point.html">spliv_tipping_point()</a></code> now returns the exact tipping point by default, solved from the baseline fit, rather than the first grid value whose interval includes zero. Use <code>type = "grid"</code> for the previous behavior.</li>
+<code><a href="../reference/spliv_tipping_point.html">spliv_tipping_point()</a></code> solves for the exact tipping point.</li>
+<li>The BPE estimator is now a joint model of the treatment and direct effect.</li>
+<li>New: <code><a href="../reference/spliv_conley.html">spliv_conley()</a></code>, <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code>, and <code><a href="../reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code>.</li>
 </ul></div>
-<div class="section level3">
-<h3 id="confirmatory-bpe-rebuilt-0-3-0">Confirmatory BPE rebuilt<a class="anchor" aria-label="anchor" href="#confirmatory-bpe-rebuilt-0-3-0"></a></h3>
-<ul><li>
-<code>method = "bpe"</code> now fits a joint model. The instrument enters the outcome equation as a control, its interaction with membership outside the subset is the excluded instrument, and the treatment effect is identified by the difference between the subset’s first stage and the rest of the sample’s. The previous estimator subtracted the subset’s reduced form from the full-sample reduced form. The subset’s reduced form estimates the direct effect plus the treatment effect times the subset’s first stage, so any first stage in the subset was counted as a direct effect, and the equivalence check allowed a subset first stage large enough to absorb much of the treatment effect. The joint model does not need a zero first stage in the subset; when the subset’s first stage is zero, both estimators target the same parameter.</li>
-<li>The identifying assumption is transport: the instrument’s direct effect is the same inside and outside the subset. <code>spliv(method = "uci")</code> and <code>spliv(method = "ltz")</code> with a <code>bpe_design</code> bound violations of it: <code>delta</code> bounds how much larger the direct effect may be outside the subset than inside it, per residual SD of the instrument. A <code>violation_pattern</code> shapes that difference and is normalized among units outside the subset. <code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code> and <code><a href="../reference/spliv_tipping_point.html">spliv_tipping_point()</a></code> accept <code>bpe_design</code> in the same way.</li>
-<li>New <code>bpe_nuisance</code> argument. The default, <code>"by_subset"</code>, estimates fixed effects, controls, and the intercept separately inside and outside the subset; <code>"shared"</code> uses one set for the whole sample.</li>
-<li>Diagnostics report the first stage inside and outside the subset, the F statistic for their difference, and an Anderson-Rubin interval for the treatment effect that stays valid when the difference is weak and can be unbounded. Eligibility does not depend on the F statistic. The subset’s first stage as a share of the full-sample first stage is reported against <code>bpe_equiv_ratio</code> but does not determine eligibility.</li>
-<li>
-<code><a href="../reference/bpe_validate_design.html">bpe_validate_design()</a></code> returns these diagnostics (class <code>spliv_bpe_validation</code>, with a <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> method), and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> on a BPE fit shows them.</li>
-<li>The default <code>bpe_min_n_S</code> is now 200 observations in the subset and outside it (was 2000), a floor for estimating the subset-specific terms.</li>
-<li>Removed arguments: <code>bpe_kappa</code>, <code>bpe_equiv_margin</code>, <code>bpe_equiv_level</code>, <code>bpe_transport</code>, and <code>bpe_transport_kappa</code>.</li>
-</ul></div>
-<div class="section level3">
-<h3 id="new-features-0-3-0">New features<a class="anchor" aria-label="anchor" href="#new-features-0-3-0"></a></h3>
-<ul><li><p><code><a href="../reference/spliv_conley.html">spliv_conley()</a></code> specifies Conley standard errors: spatial correlation within a distance cutoff in the same period (uniform or Bartlett kernel, great-circle or Euclidean distance) and serial correlation within a unit up to a lag (Bartlett weights). Pass it as <code>vcov</code> to <code><a href="../reference/spliv.html">spliv()</a></code>, paths, surfaces, BPE, and <code><a href="../reference/spliv_ri.html">spliv_ri()</a></code>. Results match a direct computation exactly and fixest’s <code>vcov_conley()</code> to within 1-2 percent in cross sections, the difference coming from fixest’s spherical distance approximation.</p></li>
-<li><p><code><a href="../reference/spliv_ri.html">spliv_ri()</a></code> runs randomization inference by shuffling the instrument. <code>scheme = "years"</code> shuffles whole periods across all units, which keeps each period’s spatial pattern; <code>scheme = "units"</code> gives each unit another unit’s instrument series, for instruments assigned to states, districts, or other clusters. <code>strata</code> restricts either permutation to groups, such as regions, within which assignment is exchangeable. Several rows may share a unit and period (for example survey respondents in a state). The test inverts the studentized Anderson-Rubin statistic over a grid of treatment effects, allows a bounded direct effect through <code>delta</code> (and a <code>violation_pattern</code>), uses every permutation when there are few, and drops rows without an instrument value in their assigned period.</p></li>
-<li><p><code><a href="../reference/spliv_sensitivity_surface.html">spliv_sensitivity_surface()</a></code> computes intervals over two sensitivity parameters: <code>delta</code> against a parameter of a family of violation patterns (UCI), or prior mean against prior SD (LTZ). <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> draws the interval bound nearest zero with the exact zero frontier, as a ggplot object when ggplot2 is installed and with base graphics otherwise.</p></li>
-<li><p>Pattern formulas now look up names that are not columns of <code>data</code> in the environment where the formula was written, as <code><a href="https://rdrr.io/r/stats/model.frame.html" class="external-link">model.frame()</a></code> does, so patterns can be built inside functions.</p></li>
-<li><p>Every patterned fit and sensitivity path reports the pattern’s effective weight (<code>fit$violation_pattern$effective_weight</code>, and an <code>effective_weight</code> column in paths): the instrument-variation-weighted mean of the scaled pattern. With one instrument, a pattern with effective weight <code>w</code> moves the estimate as much as a uniform direct effect of <code>w * delta</code>. Fits note when a <code>max_abs</code> pattern has an effective weight below 0.2, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows the weight and any notes.</p></li>
-<li><p><code><a href="../reference/spliv_pattern.html">spliv_pattern()</a></code> gains <code>normalize = "mean_abs"</code>, which makes <code>delta</code> the average direct effect, and <code>normalize = "effective"</code>, which sets the effective weight to 1 so patterns can be compared at the same effective violation.</p></li>
-<li><p>Sensitivity paths store <code>residual_outcome_sd</code>, the standard deviation of the outcome after fixed effects and controls, for reporting <code>delta</code> as a share of the outcome’s residual variation.</p></li>
-<li><p>Paths gain <code>conf.low</code> and <code>conf.high</code> columns, matching fitted objects.</p></li>
-</ul></div>
-<div class="section level3">
-<h3 id="speed-0-3-0">Speed<a class="anchor" aria-label="anchor" href="#speed-0-3-0"></a></h3>
-<ul><li>UCI intervals are computed in closed form from one baseline fit: at a fixed direct effect, the 2SLS estimate is linear and its variance is quadratic in that effect, so every grid point is evaluated without refitting. Because the bounds are attained at the corners of the direct-effect box, any grid that includes the corners gives the same intervals.</li>
-<li>Clustered variances sum scores with <code><a href="https://rdrr.io/r/base/rowsum.html" class="external-link">rowsum()</a></code> instead of looping over clusters. On a 72,169-observation panel with 6,680 clusters, a 21-step UCI path over 21 values of <code>delta</code> now takes under a second; in 0.2.1 it did not finish in four minutes.</li>
-</ul></div>
-<div class="section level3">
-<h3 id="deprecated-0-3-0">Deprecated<a class="anchor" aria-label="anchor" href="#deprecated-0-3-0"></a></h3>
-<ul><li>
-<code><a href="../reference/sp_ltz.html">sp_ltz()</a></code>, <code><a href="../reference/sp_uci.html">sp_uci()</a></code>, <code><a href="../reference/sp_prior_ltz.html">sp_prior_ltz()</a></code>, <code><a href="../reference/sp_sensitivity_ltz_normal.html">sp_sensitivity_ltz_normal()</a></code>, <code><a href="../reference/sp_sensitivity_ltz_uniform01_as_normal.html">sp_sensitivity_ltz_uniform01_as_normal()</a></code>, <code><a href="../reference/sp_sensitivity_uci_support.html">sp_sensitivity_uci_support()</a></code>, and <code><a href="../reference/plot_sp_sensitivity.html">plot_sp_sensitivity()</a></code> now warn and will be removed in the next release. Use <code><a href="../reference/spliv.html">spliv()</a></code>, <code><a href="../reference/spliv_sensitivity_path.html">spliv_sensitivity_path()</a></code>, and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> instead.</li>
-<li>The <code>conf_low</code> and <code>conf_high</code> path columns duplicate <code>conf.low</code> and <code>conf.high</code> and will be removed in the next release.</li>
-<li>The unused <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods for class <code>plausexog_fit</code> were removed.</li>
-</ul></div>
-</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.1" id="spliv-021">spliv 0.2.1<a class="anchor" aria-label="anchor" href="#spliv-021"></a></h2><p class="text-muted">CRAN release: 2026-08-03</p>
 <ul><li>

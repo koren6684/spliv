@@ -1,14 +1,10 @@
-# Conley Spatial and Serial Covariance
+# Conley standard errors
 
-Specifies Conley standard errors for
-[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md),
-[`spliv_sensitivity_path()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_path.md),
-[`spliv_sensitivity_surface()`](https://koren6684.github.io/spliv/reference/spliv_sensitivity_surface.md),
-and
-[`spliv_ri()`](https://koren6684.github.io/spliv/reference/spliv_ri.md).
-Scores are allowed to be correlated across observations in the same
-period that lie within `cutoff` kilometers of each other and, when
-`lag > 0`, within the same unit across up to `lag` periods.
+Allows the errors of nearby observations to be correlated: observations
+in the same period that are less than `cutoff` kilometers apart (Conley
+1999), and, with `lag`, observations of the same unit up to `lag`
+periods apart (Hsiang 2010). Pass the result to the `vcov` argument of
+[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md).
 
 ## Usage
 
@@ -29,70 +25,50 @@ spliv_conley(
 
 - lat, lon:
 
-  Latitude and longitude in decimal degrees, as one-sided formulas
-  (`~ lat`) or column names. With `distance = "euclidean"`, these are
-  projected coordinates (northing and easting) in kilometers.
+  Coordinates, as column names or one-sided formulas. Decimal degrees,
+  unless `distance = "euclidean"`.
 
 - cutoff:
 
-  Distance cutoff in kilometers.
+  Distance in kilometers beyond which errors are independent, or in the
+  units of the coordinates if `distance = "euclidean"`.
 
 - kernel:
 
-  Spatial kernel: `"bartlett"` (default; weight `1 - d / cutoff`) or
-  `"uniform"` (weight 1 within the cutoff). The uniform kernel more
-  often gives a covariance matrix that is not positive semidefinite,
-  which spliv then repairs. The default was `"uniform"` before spliv
-  0.3.2.
+  `"bartlett"` weights fall linearly to zero at the cutoff; `"uniform"`
+  gives every pair within the cutoff the same weight.
 
 - unit, time:
 
-  Unit and period identifiers, as one-sided formulas or column names.
-  `time` defines the periods within which spatial correlation is
-  allowed; without it, the data are treated as one cross section. `time`
-  must be numeric (for example a year) or a `Date` when `lag > 0`.
+  The unit and period, as column names or one-sided formulas. Without
+  `time`, the data are treated as one cross section.
 
 - lag:
 
-  Number of periods of serial correlation within a unit, with Bartlett
-  weights. `0` allows none.
+  Number of periods over which the errors of a unit are correlated, with
+  weights that fall linearly. `Inf` gives all periods of a unit the same
+  weight, as when errors are clustered by unit.
 
 - distance:
 
-  `"haversine"` (great-circle distance on a sphere of radius 6371 km) or
-  `"euclidean"`.
+  `"haversine"` or `"euclidean"`.
 
 ## Value
 
-An object of class `spliv_conley`, passed as `vcov`.
-
-## Details
-
-No small-sample correction is applied. A Conley covariance matrix need
-not be positive semidefinite in finite samples, especially with the
-uniform kernel. When the coefficient covariance is not, its negative
-eigenvalues are set to zero and
-[`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md) warns.
-UCI bounds use the same repair at every value of the direct effect, so
-UCI at `delta = 0` equals LTZ at a zero prior; when the joint score
-covariance is not positive semidefinite, the bounds are found on a dense
-grid rather than at the corners of the violation range.
+An object of class `spliv_conley`.
 
 ## References
 
 Conley, T. G. (1999). GMM estimation with cross sectional dependence.
-*Journal of Econometrics*, 92(1), 1-45.
+*Journal of Econometrics*, 92(1), 1–45.
 
 Hsiang, S. M. (2010). Temperatures and cyclones strongly associated with
 economic production in the Caribbean and Central America. *Proceedings
-of the National Academy of Sciences*, 107(35), 15367-15372.
+of the National Academy of Sciences*, 107(35), 15367–15372.
 
 ## Examples
 
 ``` r
-cv <- spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ id, time = ~ year, lag = 2)
-cv
-#> Conley covariance: bartlett kernel, 500 km cutoff, haversine distance
-#>   coordinates: lat / lon ; periods: year 
-#>   serial correlation within id up to 2 periods (Bartlett)
+spliv_conley(~ lat, ~ lon, cutoff = 500, unit = ~ cell, time = ~ year, lag = 2)
+#> Conley standard errors: bartlett kernel, cutoff 500 km, 2 lags
 ```

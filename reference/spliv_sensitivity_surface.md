@@ -1,8 +1,9 @@
-# Two-Dimensional Sensitivity Surface
+# Sensitivity to two features of the direct effect at once
 
-Computes the confidence interval for a treatment effect over a grid of
-two sensitivity parameters, for a contour plot with
-[`plot.spliv_surface()`](https://koren6684.github.io/spliv/reference/plot.spliv_surface.md).
+With `method = "uci"`, the surface varies the size of the direct effect
+and one feature of its pattern, such as how far from a border it
+reaches. With `method = "ltz"`, it varies the prior mean and standard
+deviation of the direct effect.
 
 ## Usage
 
@@ -10,28 +11,49 @@ two sensitivity parameters, for a contour plot with
 spliv_sensitivity_surface(
   formula,
   data,
+  fe = NULL,
+  vcov = "iid",
+  cluster = NULL,
   method = c("uci", "ltz"),
-  delta_grid = seq(0, 0.2, length.out = 41),
+  delta_grid = seq(0, 0.2, by = 0.01),
   pattern = NULL,
   pattern_values = NULL,
-  pattern_label = "Pattern parameter",
   mean_grid = NULL,
   violation_pattern = NULL,
-  term = NULL,
-  level = 0.95,
-  ...
+  bpe_design = NULL,
+  scale_instrument = c("residual_sd", "none"),
+  level = 0.95
 )
+
+# S3 method for class 'spliv_surface'
+plot(x, xlab = "x", ylab = expression(delta), ...)
 ```
 
 ## Arguments
 
 - formula:
 
-  IV formula `y ~ X | Z`.
+  `y ~ x + w | z + w`, where `x` is the treatment, `z` the instrument,
+  and `w` the controls, which belong on both sides.
 
 - data:
 
-  Data frame.
+  A data frame.
+
+- fe:
+
+  Fixed effects, as a one-sided formula such as `~ unit + year`. `a^b`
+  is the interaction of `a` and `b`.
+
+- vcov:
+
+  Standard errors: `"iid"`, `"hc1"`, `"cluster"`, or the result of
+  [`spliv_conley()`](https://koren6684.github.io/spliv/reference/spliv_conley.md).
+
+- cluster:
+
+  For `vcov = "cluster"`, a one-sided formula such as `~ unit` or a
+  vector with one value per row.
 
 - method:
 
@@ -39,93 +61,81 @@ spliv_sensitivity_surface(
 
 - delta_grid:
 
-  Values of the violation bound (UCI) or prior SD (LTZ).
+  Values of `delta`, the bound or the prior standard deviation of the
+  direct effect.
 
 - pattern:
 
-  For UCI, a function of one argument returning a
-  [`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md).
+  For `"uci"`, a function that takes one number and returns a
+  [`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md)
+  or
+  [`spliv_spillover()`](https://koren6684.github.io/spliv/reference/spliv_spillover.md).
 
 - pattern_values:
 
-  Values passed to `pattern`.
-
-- pattern_label:
-
-  Axis label for `pattern_values`.
+  For `"uci"`, the numbers to pass to `pattern`.
 
 - mean_grid:
 
-  For LTZ, values of the prior mean.
+  For `"ltz"`, values of the prior mean.
 
 - violation_pattern:
 
-  For LTZ, an optional single
-  [`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md).
+  A
+  [`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md)
+  or
+  [`spliv_spillover()`](https://koren6684.github.io/spliv/reference/spliv_spillover.md).
+  Without one, the direct effect is the same everywhere.
 
-- term:
+- bpe_design:
 
-  Coefficient to report. Defaults to the endogenous treatment.
+  A
+  [`bpe_design()`](https://koren6684.github.io/spliv/reference/bpe_design.md),
+  needed for `method = "bpe"`.
+
+- scale_instrument:
+
+  `"residual_sd"`, the default, or `"none"` to express `delta` per unit
+  of the instrument.
 
 - level:
 
   Confidence level.
 
+- x:
+
+  The result of `spliv_sensitivity_surface()`.
+
+- xlab, ylab:
+
+  Axis labels.
+
 - ...:
 
-  Further arguments to
-  [`spliv()`](https://koren6684.github.io/spliv/reference/spliv.md),
-  such as `fe`, `vcov`, `cluster`, or `bpe_design`.
+  Passed to
+  [`graphics::image()`](https://rdrr.io/r/graphics/image.html).
 
 ## Value
 
-A data frame of class `spliv_surface` with one row per grid point: the
-two axis values (`x`, `y`), `conf.low`, `conf.high`, `estimate` (LTZ
-only), `bound` (the interval endpoint closest to zero, on the side of
-the baseline estimate), and `excludes_zero`. The attribute `frontier`
-holds, for each `x`, the exact `y` at which the interval first includes
-zero.
+A data frame of class `spliv_surface` with the interval for every
+combination of `x` (the feature of the pattern, or the prior mean) and
+`delta`. The attribute `tipping_point` holds the exact `delta` that
+overturns the result for each `x`.
 
 ## Details
 
-With `method = "uci"`, the axes are the violation bound `delta` and a
-parameter of a family of violation patterns, such as how far a spatial
-direct effect reaches. `pattern` is a function that takes one value of
-the parameter and returns a
-[`spliv_pattern()`](https://koren6684.github.io/spliv/reference/spliv_pattern.md).
-With `method = "ltz"`, the axes are the prior SD (`delta_grid`) and the
-prior mean (`mean_grid`) of the direct effect, with or without a single
-`violation_pattern`.
-
-Both work with a `bpe_design` passed through `...`, in which case the
-direct effect is the BPE transport violation.
+The plot shows the end of the interval that is closest to zero. The
+thick line marks the direct effect that overturns the result.
 
 ## Examples
 
 ``` r
 set.seed(1)
-n <- 400
-d <- data.frame(z = rnorm(n), dist = runif(n, 0, 300))
-d$x <- d$z + rnorm(n)
-d$y <- 0.6 * d$x + rnorm(n)
-decay <- function(h) spliv_pattern(~ exp(-dist / h), name = "Distance decay",
-                                   rationale = "Spillovers fade with distance.")
-s <- spliv_sensitivity_surface(y ~ x | z, d, method = "uci",
-                               delta_grid = seq(0, 0.5, by = 0.05),
-                               pattern = decay, pattern_values = c(25, 50, 100, 200),
-                               pattern_label = "Decay distance (km)", vcov = "hc1")
-head(s)
-#>   method term  x    y estimate   conf.low conf.high      bound excludes_zero
-#> 1    uci    x 25 0.00       NA 0.44410019 0.6385046 0.44410019          TRUE
-#> 2    uci    x 25 0.05       NA 0.37557775 0.7055703 0.37557775          TRUE
-#> 3    uci    x 25 0.10       NA 0.30229324 0.7776013 0.30229324          TRUE
-#> 4    uci    x 25 0.15       NA 0.22520412 0.8537268 0.22520412          TRUE
-#> 5    uci    x 25 0.20       NA 0.14531204 0.9329232 0.14531204          TRUE
-#> 6    uci    x 25 0.25       NA 0.06342913 1.0143149 0.06342913          TRUE
-attr(s, "frontier")
-#>     x         y
-#> 1  25 0.2881401
-#> 2  50 0.3383197
-#> 3 100 0.3882394
-#> 4 200 0.4194674
+d <- data.frame(z = rnorm(300), km = runif(300, 0, 100))
+d$x <- d$z + rnorm(300)
+d$y <- d$x + rnorm(300)
+near_border <- function(reach) spliv_pattern("Near the border", function(d) d$km < reach)
+s <- spliv_sensitivity_surface(y ~ x | z, d, delta_grid = seq(0, 1, 0.1),
+                               pattern = near_border, pattern_values = c(10, 25, 50, 100))
+plot(s, xlab = "Reach of the direct effect (km)")
 ```
