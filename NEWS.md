@@ -7,6 +7,8 @@ same as in 0.3.2, with the exceptions listed below.
 
 - `spliv_spillover()` describes direct effects of the instrument that come from
   nearby places, by distance or through a matrix of exposures.
+- Patterns work with several excluded instruments. Each instrument has a direct
+  effect of its own size with the same pattern.
 - `spliv()` reports the 2SLS estimate next to every interval, and an
   Anderson-Rubin confidence set for models with one treatment and one instrument.
 - `level` is now an argument, and `delta` accepts a matrix with a lower and an
